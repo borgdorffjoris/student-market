@@ -48,7 +48,7 @@ export default function AdminLayout({ children }) {
   if (checking) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-paper">
-        <p className="text-ink/50">Loading…</p>
+        <p className="text-ink/50">Laden…</p>
       </main>
     );
   }
@@ -56,10 +56,10 @@ export default function AdminLayout({ children }) {
   if (!allowed) return null;
 
   const tabs = [
-    { href: "/admin", label: "Results" },
-    { href: "/admin/students", label: "Students" },
-    { href: "/admin/companies", label: "Companies" },
-    { href: "/admin/settings", label: "Settings" },
+    { href: "/admin", label: "Resultaten" },
+    { href: "/admin/students", label: "Leerlingen" },
+    { href: "/admin/companies", label: "Bedrijven" },
+    { href: "/admin/settings", label: "Instellingen" },
   ];
 
   return (
@@ -67,13 +67,13 @@ export default function AdminLayout({ children }) {
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-4">
-            <Logo className="text-2xl" />
+            <Logo size="md" />
             <span className="rounded-sm bg-brassLight px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-ink/70">
-              Admin
+              Beheer
             </span>
           </div>
           <button onClick={handleLogout} className="btn btn-secondary text-sm">
-            Log out
+            Uitloggen
           </button>
         </div>
         <nav className="mx-auto flex max-w-4xl gap-6 px-6">
