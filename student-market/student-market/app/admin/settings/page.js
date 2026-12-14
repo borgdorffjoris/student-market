@@ -8,6 +8,12 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+  const [wiping, setWiping] = useState(false);
+  const [wipeError, setWipeError] = useState("");
+  const [wipeDone, setWipeDone] = useState(false);
+
   async function load() {
     const { data, error: loadError } = await supabase
       .from("app_settings")
@@ -49,6 +55,25 @@ export default function SettingsPage() {
     setEnabled(next);
   }
 
+  async function wipeAll() {
+    if (wipeText.trim().toUpperCase() !== "VERWIJDEREN") return;
+    setWiping(true);
+    setWipeError("");
+    const { error: rpcError } = await supabase.rpc("delete_all_student_data");
+    setWiping(false);
+    if (rpcError) {
+      setWipeError(
+        rpcError.message && rpcError.message.includes("NOT_ADMIN")
+          ? "Alleen een beheerder mag dit doen."
+          : "Verwijderen is niet gelukt: " + rpcError.message
+      );
+      return;
+    }
+    setWipeDone(true);
+    setWipeOpen(false);
+    setWipeText("");
+  }
+
   return (
     <div className="space-y-8">
       <div>
@@ -88,6 +113,70 @@ export default function SettingsPage() {
               ? "Inschrijven sluiten"
               : "Inschrijven openen"}
           </button>
+        )}
+      </div>
+
+      <div className="card space-y-4">
+        <div>
+          <h3 className="font-medium text-ink">Alle leerlinggegevens verwijderen</h3>
+          <p className="text-ink/60">
+            Gebruik dit na de stagedag. Alle leerlingen en alle inschrijvingen
+            worden verwijderd. De bedrijven blijven staan. Dit kan niet ongedaan
+            worden gemaakt. Maak eerst een export als reservekopie en verwijder
+            die later ook, want er staan leerlinggegevens in.
+          </p>
+        </div>
+
+        {wipeDone && (
+          <p className="text-forest">Alle leerlinggegevens zijn verwijderd.</p>
+        )}
+        {wipeError && <p className="text-sm text-danger">{wipeError}</p>}
+
+        {!wipeOpen ? (
+          <button
+            className="btn btn-danger"
+            onClick={() => {
+              setWipeOpen(true);
+              setWipeDone(false);
+              setWipeError("");
+            }}
+          >
+            Alle leerlinggegevens verwijderen
+          </button>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-ink">
+              Typ het woord <strong>VERWIJDEREN</strong> om te bevestigen.
+            </p>
+            <input
+              className="input"
+              value={wipeText}
+              onChange={(e) => setWipeText(e.target.value)}
+              placeholder="VERWIJDEREN"
+              autoComplete="off"
+            />
+            <div className="flex gap-2">
+              <button
+                className="btn btn-danger"
+                onClick={wipeAll}
+                disabled={
+                  wiping || wipeText.trim().toUpperCase() !== "VERWIJDEREN"
+                }
+              >
+                {wiping ? "Bezig met verwijderen…" : "Definitief verwijderen"}
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  setWipeOpen(false);
+                  setWipeText("");
+                }}
+                disabled={wiping}
+              >
+                Annuleren
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>
