@@ -10,9 +10,19 @@ export default function SetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
+  const [linkError, setLinkError] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    // Foutmelding uit de link zelf, bijvoorbeeld verlopen of al gebruikt
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    if (params.get("error")) {
+      setLinkError(
+        params.get("error_description") ||
+          "This link is invalid or has expired."
+      );
+    }
+
     // Supabase's invite/recovery link automatically creates a session
     // once the page loads and the client picks up the URL hash.
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
@@ -25,7 +35,19 @@ export default function SetPasswordPage() {
       if (session) setReady(true);
     });
 
-    return () => listener.subscription.unsubscribe();
+    // Komt er na 8 seconden nog geen sessie, toon dan een melding
+    const timer = setTimeout(() => {
+      setLinkError(
+        (prev) =>
+          prev ||
+          "This link is invalid, expired or already used. Ask for a new invitation."
+      );
+    }, 8000);
+
+    return () => {
+      clearTimeout(timer);
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   async function handleSubmit(e) {
@@ -64,7 +86,11 @@ export default function SetPasswordPage() {
         </p>
 
         {!ready ? (
-          <p className="text-ink/50">Opening your invite link…</p>
+          linkError ? (
+            <p className="text-sm text-danger">{linkError}</p>
+          ) : (
+            <p className="text-ink/50">Opening your invite link…</p>
+          )
         ) : (
           <form onSubmit={handleSubmit} className="card space-y-4">
             <div>
@@ -76,26 +102,3 @@ export default function SetPasswordPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm text-ink/70">Confirm password</label>
-              <input
-                className="input"
-                type="password"
-                required
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-              />
-            </div>
-
-            {error && <p className="text-sm text-danger">{error}</p>}
-
-            <button className="btn btn-primary w-full" disabled={loading}>
-              {loading ? "Saving…" : "Save password & continue"}
-            </button>
-          </form>
-        )}
-      </div>
-    </main>
-  );
-}
