@@ -13,7 +13,7 @@ export default function StudentsPage() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("name");
 
-  // add form
+  // formulier om toe te voegen
   const [newNumber, setNewNumber] = useState("");
   const [newFirst, setNewFirst] = useState("");
   const [newInfix, setNewInfix] = useState("");
@@ -22,7 +22,7 @@ export default function StudentsPage() {
   const [newStamgroep, setNewStamgroep] = useState("");
   const [addError, setAddError] = useState("");
 
-  // edit state
+  // wijzigen
   const [editingId, setEditingId] = useState(null);
   const [editNumber, setEditNumber] = useState("");
   const [editFirst, setEditFirst] = useState("");
@@ -75,7 +75,7 @@ export default function StudentsPage() {
     if (!number || !newFirst.trim() || !newLast.trim()) return;
 
     if (!validNumber(number)) {
-      setAddError("Student number (leerlingnummer) must be exactly 6 digits.");
+      setAddError("Het leerlingnummer moet uit precies 6 cijfers bestaan.");
       return;
     }
 
@@ -91,7 +91,7 @@ export default function StudentsPage() {
     if (error) {
       setAddError(
         error.code === "23505"
-          ? "That student number already exists."
+          ? "Dit leerlingnummer bestaat al."
           : error.message
       );
       return;
@@ -117,7 +117,10 @@ export default function StudentsPage() {
   }
 
   async function saveEdit(id) {
-    if (!validNumber(editNumber.trim())) return;
+    if (!validNumber(editNumber.trim())) {
+      alert("Het leerlingnummer moet uit precies 6 cijfers bestaan.");
+      return;
+    }
     const { error } = await supabase
       .from("students")
       .update({
@@ -129,15 +132,25 @@ export default function StudentsPage() {
         stamgroep: editStamgroep.trim() || null,
       })
       .eq("id", id);
-    if (!error) {
-      setEditingId(null);
-      load();
+    if (error) {
+      alert(
+        error.code === "23505"
+          ? "Dit leerlingnummer bestaat al."
+          : `Opslaan mislukt: ${error.message}`
+      );
+      return;
     }
+    setEditingId(null);
+    load();
   }
 
   async function handleDelete(id) {
-    if (!confirm("Remove this student?")) return;
-    await supabase.from("students").delete().eq("id", id);
+    if (!confirm("Deze leerling verwijderen?")) return;
+    const { error } = await supabase.from("students").delete().eq("id", id);
+    if (error) {
+      alert(`Verwijderen mislukt: ${error.message}`);
+      return;
+    }
     load();
   }
 
@@ -153,7 +166,7 @@ export default function StudentsPage() {
 
     const delimiter = (lines[0] || "").includes(";") ? ";" : ",";
 
-    // Optional header row: leerlingnummer;voornaam;tussenvoegsel;achternaam;mentor;stamgroep
+    // Optionele kopregel: leerlingnummer;voornaam;tussenvoegsel;achternaam;mentor;stamgroep
     let dataLines = lines;
     if (/nummer|number/i.test(lines[0])) {
       dataLines = lines.slice(1);
@@ -164,8 +177,7 @@ export default function StudentsPage() {
 
     dataLines.forEach((line) => {
       const parts = line.split(delimiter).map((p) => p.trim());
-      // Expect: number, first name, infix, last name, [mentor], [stamgroep]
-      // infix may be genuinely empty between two delimiters.
+      // Verwacht: nummer, voornaam, tussenvoegsel, achternaam, [mentor], [stamgroep]
       if (parts.length < 3) {
         skipped.push(line);
         return;
@@ -176,12 +188,12 @@ export default function StudentsPage() {
       if (parts.length >= 6) {
         [student_number, first_name, infix, last_name, mentor, stamgroep] = parts;
       } else if (parts.length === 5) {
-        // Ambiguous 5th column — treat as mentor, no stamgroep.
+        // 5e kolom is dubbelzinnig: behandeld als mentor, zonder stamgroep.
         [student_number, first_name, infix, last_name, mentor] = parts;
       } else if (parts.length === 4) {
         [student_number, first_name, infix, last_name] = parts;
       } else {
-        // 3 columns: no infix column supplied
+        // 3 kolommen: geen tussenvoegsel
         [student_number, first_name, last_name] = parts;
         infix = "";
       }
@@ -203,7 +215,7 @@ export default function StudentsPage() {
 
     if (rows.length === 0) {
       setCsvSummary(
-        "No valid rows found. Expect: leerlingnummer;voornaam;tussenvoegsel;achternaam;mentor;stamgroep (6-digit number required)."
+        "Geen geldige regels gevonden. Verwacht: leerlingnummer;voornaam;tussenvoegsel;achternaam;mentor;stamgroep (een leerlingnummer van 6 cijfers is verplicht)."
       );
       setCsvBusy(false);
       e.target.value = "";
@@ -218,11 +230,11 @@ export default function StudentsPage() {
     e.target.value = "";
 
     if (error) {
-      setCsvSummary(`Import failed: ${error.message}`);
+      setCsvSummary(`Importeren mislukt: ${error.message}`);
     } else {
       setCsvSummary(
-        `Imported ${rows.length} students.` +
-          (skipped.length ? ` Skipped ${skipped.length} invalid row(s).` : "")
+        `${rows.length} leerlingen geïmporteerd.` +
+          (skipped.length ? ` ${skipped.length} ongeldige regel(s) overgeslagen.` : "")
       );
       load();
     }
@@ -231,16 +243,18 @@ export default function StudentsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-forest">Students</h2>
-        <p className="text-ink/60">Add students one at a time, or import a CSV.</p>
+        <h2 className="font-display text-2xl font-bold text-forest">Leerlingen</h2>
+        <p className="text-ink/60">
+          Voeg leerlingen één voor één toe, of importeer een CSV-bestand.
+        </p>
       </div>
 
       <div className="card grid gap-6 sm:grid-cols-2">
         <form onSubmit={handleAdd} className="space-y-3">
-          <h3 className="font-medium text-ink">Add a student</h3>
+          <h3 className="font-medium text-ink">Leerling toevoegen</h3>
           <input
             className="input"
-            placeholder="Leerlingnummer (6 digits)"
+            placeholder="Leerlingnummer (6 cijfers)"
             value={newNumber}
             onChange={(e) => setNewNumber(e.target.value)}
             maxLength={6}
@@ -276,15 +290,16 @@ export default function StudentsPage() {
             onChange={(e) => setNewStamgroep(e.target.value)}
           />
           {addError && <p className="text-sm text-danger">{addError}</p>}
-          <button className="btn btn-primary">Add student</button>
+          <button className="btn btn-primary">Leerling toevoegen</button>
         </form>
 
         <div className="space-y-3">
-          <h3 className="font-medium text-ink">Import from CSV</h3>
+          <h3 className="font-medium text-ink">Importeren uit CSV</h3>
           <p className="text-sm text-ink/60">
-            Each line:{" "}
+            Elke regel:{" "}
             <code>leerlingnummer;voornaam;tussenvoegsel;achternaam;mentor;stamgroep</code>.
-            Tussenvoegsel, mentor and stamgroep may be left empty. A header row is optional.
+            Tussenvoegsel, mentor en stamgroep mogen leeg blijven. Een kopregel is
+            optioneel.
           </p>
           <input
             type="file"
@@ -293,7 +308,7 @@ export default function StudentsPage() {
             disabled={csvBusy}
             className="text-sm"
           />
-          {csvBusy && <p className="text-sm text-ink/50">Importing…</p>}
+          {csvBusy && <p className="text-sm text-ink/50">Bezig met importeren…</p>}
           {csvSummary && <p className="text-sm text-forest">{csvSummary}</p>}
         </div>
       </div>
@@ -301,30 +316,30 @@ export default function StudentsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <input
           className="input max-w-xs"
-          placeholder="Search by name, number, mentor, stamgroep…"
+          placeholder="Zoek op naam, nummer, mentor, stamgroep…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <div className="flex gap-2 text-sm">
-          <span className="text-ink/50">Sort by:</span>
+          <span className="text-ink/50">Sorteren op:</span>
           <button
             className={sortBy === "name" ? "font-semibold text-forest" : "text-ink/60"}
             onClick={() => setSortBy("name")}
           >
-            Name
+            Naam
           </button>
           <span className="text-ink/30">·</span>
           <button
             className={sortBy === "number" ? "font-semibold text-forest" : "text-ink/60"}
             onClick={() => setSortBy("number")}
           >
-            Number
+            Nummer
           </button>
         </div>
       </div>
 
       {loading ? (
-        <p className="text-ink/50">Loading…</p>
+        <p className="text-ink/50">Laden…</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="table-base">
@@ -392,13 +407,13 @@ export default function StudentsPage() {
                           className="btn btn-primary text-xs"
                           onClick={() => saveEdit(s.id)}
                         >
-                          Save
+                          Opslaan
                         </button>
                         <button
                           className="btn btn-secondary text-xs"
                           onClick={() => setEditingId(null)}
                         >
-                          Cancel
+                          Annuleren
                         </button>
                       </td>
                     </>
@@ -415,13 +430,13 @@ export default function StudentsPage() {
                           className="text-sm text-forest underline"
                           onClick={() => startEdit(s)}
                         >
-                          Edit
+                          Wijzigen
                         </button>
                         <button
                           className="text-sm text-danger underline"
                           onClick={() => handleDelete(s.id)}
                         >
-                          Remove
+                          Verwijderen
                         </button>
                       </td>
                     </>
@@ -431,7 +446,7 @@ export default function StudentsPage() {
               {visible.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-6 text-center text-ink/40">
-                    No students match.
+                    Geen leerlingen gevonden.
                   </td>
                 </tr>
               )}
