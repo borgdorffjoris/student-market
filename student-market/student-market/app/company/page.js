@@ -37,6 +37,8 @@ export default function CompanyPage() {
   const [session, setSession] = useState(getDefaultSession());
   const [pending, setPending] = useState(null); // { student, session, otherCompany }
   const [fullInfo, setFullInfo] = useState(null); // { session, max, overriding }
+  const [toDelete, setToDelete] = useState(null); // registratie die verwijderd gaat worden
+  const [deleting, setDeleting] = useState(false);
   const [capacityOpen, setCapacityOpen] = useState(false);
   const [editingEnabled, setEditingEnabled] = useState(true);
 
@@ -226,6 +228,48 @@ export default function CompanyPage() {
     load();
   }
 
+  async function handleDelete() {
+    if (!toDelete) return;
+    const reg = toDelete;
+
+    setDeleting(true);
+    const { data, error } = await supabase
+      .from("registrations")
+      .delete()
+      .eq("id", reg.id)
+      .eq("company_id", userId)
+      .select("id");
+    setDeleting(false);
+    setToDelete(null);
+
+    if (error) {
+      if (isEditingClosed(error)) {
+        setEditingEnabled(false);
+        setStatus({ type: "error", text: CLOSED_TEXT });
+      } else {
+        setStatus({ type: "error", text: error.message });
+      }
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      setStatus({
+        type: "error",
+        text: "De inschrijving kon niet worden verwijderd. Ververs de pagina en probeer het opnieuw.",
+      });
+      load();
+      return;
+    }
+
+    setStatus({
+      type: "ok",
+      text: `De inschrijving van ${
+        reg.students ? fullName(reg.students) : "de leerling"
+      } voor de ${sessionNl(reg.session)} is verwijderd.`,
+    });
+    load();
+  }
+
   return (
     <div className="space-y-8">
       <div>
@@ -337,6 +381,7 @@ export default function CompanyPage() {
                 <th>Student #</th>
                 <th>Name</th>
                 <th>Session</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -345,6 +390,16 @@ export default function CompanyPage() {
                   <td>{r.students?.student_number}</td>
                   <td>{r.students ? fullName(r.students) : ""}</td>
                   <td className="capitalize">{r.session}</td>
+                  <td className="whitespace-nowrap">
+                    {editingEnabled && (
+                      <button
+                        className="text-sm text-danger underline"
+                        onClick={() => setToDelete(r)}
+                      >
+                        Verwijderen
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -416,6 +471,38 @@ export default function CompanyPage() {
               </button>
               <button className="btn btn-secondary" onClick={() => setFullInfo(null)}>
                 Sluiten
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="card w-full max-w-sm space-y-4">
+            <h3 className="font-display text-xl font-semibold text-forest">
+              Inschrijving verwijderen?
+            </h3>
+            <p className="text-ink/70">
+              Weet je zeker dat je de inschrijving van{" "}
+              {toDelete.students ? fullName(toDelete.students) : "deze leerling"} voor
+              de {sessionNl(toDelete.session)} wilt verwijderen? Dit kun je niet
+              ongedaan maken, maar je kunt de leerling daarna opnieuw inschrijven.
+            </p>
+            <div className="flex gap-2">
+              <button
+                className="btn btn-primary"
+                onClick={handleDelete}
+                disabled={deleting}
+              >
+                {deleting ? "Bezig…" : "Ja, verwijderen"}
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setToDelete(null)}
+                disabled={deleting}
+              >
+                Annuleren
               </button>
             </div>
           </div>
