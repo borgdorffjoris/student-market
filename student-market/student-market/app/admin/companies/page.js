@@ -7,6 +7,13 @@ function nameOf(c) {
   return c.company_name || c.email || "";
 }
 
+function isOverMax(c) {
+  return (
+    (c.max_morning != null && c.morning > c.max_morning) ||
+    (c.max_afternoon != null && c.afternoon > c.max_afternoon)
+  );
+}
+
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState([]);
   const [counts, setCounts] = useState({});
@@ -15,6 +22,7 @@ export default function CompaniesPage() {
   const [sortKey, setSortKey] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
   const [onlyBoth, setOnlyBoth] = useState(false);
+  const [onlyOver, setOnlyOver] = useState(false);
 
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -63,19 +71,33 @@ export default function CompaniesPage() {
     load();
   }, []);
 
+  const withCounts = useMemo(
+    () =>
+      companies.map((c) => {
+        const morning = counts[c.id]?.morning || 0;
+        const afternoon = counts[c.id]?.afternoon || 0;
+        return { ...c, morning, afternoon, total: morning + afternoon };
+      }),
+    [companies, counts]
+  );
+
+  const overCount = useMemo(
+    () => withCounts.filter(isOverMax).length,
+    [withCounts]
+  );
+
   const shown = useMemo(() => {
-    let list = companies.map((c) => {
-      const morning = counts[c.id]?.morning || 0;
-      const afternoon = counts[c.id]?.afternoon || 0;
-      return { ...c, morning, afternoon, total: morning + afternoon };
-    });
+    let list = withCounts;
 
     if (onlyBoth) {
       list = list.filter((c) => c.morning > 0 && c.afternoon > 0);
     }
+    if (onlyOver) {
+      list = list.filter(isOverMax);
+    }
 
     const dir = sortDir === "asc" ? 1 : -1;
-    list.sort((a, b) => {
+    return [...list].sort((a, b) => {
       if (sortKey === "name") {
         return dir * nameOf(a).localeCompare(nameOf(b));
       }
@@ -83,8 +105,7 @@ export default function CompaniesPage() {
       if (diff !== 0) return dir * diff;
       return nameOf(a).localeCompare(nameOf(b));
     });
-    return list;
-  }, [companies, counts, sortKey, sortDir, onlyBoth]);
+  }, [withCounts, sortKey, sortDir, onlyBoth, onlyOver]);
 
   function toggleSort(key) {
     if (sortKey === key) {
@@ -267,7 +288,7 @@ export default function CompaniesPage() {
         <p className="text-ink/50">Laden…</p>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-4 text-sm">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             <label className="flex items-center gap-2 text-ink/70">
               <input
                 type="checkbox"
@@ -276,12 +297,23 @@ export default function CompaniesPage() {
               />
               Alleen bedrijven met leerlingen op beide dagdelen
             </label>
-            <span className="text-ink/50">
-              Klik op een kolomkop om te sorteren. Bij Ochtend en Middag staat het
-              aantal inschrijvingen, met het maximum erachter. Rood betekent: boven
-              het maximum.
-            </span>
+            <label className="flex items-center gap-2 text-ink/70">
+              <input
+                type="checkbox"
+                checked={onlyOver}
+                onChange={(e) => setOnlyOver(e.target.checked)}
+              />
+              Alleen bedrijven boven hun maximum
+              <span className={overCount > 0 ? "font-medium text-danger" : "text-ink/50"}>
+                ({overCount})
+              </span>
+            </label>
           </div>
+          <p className="text-sm text-ink/50">
+            Klik op een kolomkop om te sorteren. Bij Ochtend en Middag staat het
+            aantal inschrijvingen, met het maximum erachter. Rood betekent: boven
+            het maximum.
+          </p>
 
           <div className="overflow-x-auto">
             <table className="table-base">
