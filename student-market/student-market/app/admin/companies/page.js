@@ -62,11 +62,11 @@ export default function CompaniesPage() {
     setSending(false);
 
     if (!res.ok) {
-      setError(result.error || "Something went wrong.");
+      setError(result.error || "Er ging iets mis.");
       return;
     }
 
-    setMessage(`Invite sent to ${email.trim()}.`);
+    setMessage(`Uitnodiging verstuurd naar ${email.trim()}.`);
     setEmail("");
     setCompanyName("");
     load();
@@ -85,7 +85,7 @@ export default function CompaniesPage() {
     setSavingEdit(true);
     setEditError("");
 
-    // Update name + capacity via the normal client (allowed by RLS).
+    // Naam en maximum worden bijgewerkt via de gewone client (toegestaan door RLS).
     const { error: profileError } = await supabase
       .from("profiles")
       .update({
@@ -101,7 +101,7 @@ export default function CompaniesPage() {
       return;
     }
 
-    // Email changes need the admin API (it touches the login itself).
+    // Een ander e-mailadres vraagt om de beheer-API (het raakt de inlog zelf).
     if (editEmail.trim() !== originalEmail) {
       const headers = await authHeader();
       const res = await fetch("/api/update-company", {
@@ -112,13 +112,15 @@ export default function CompaniesPage() {
       const result = await res.json();
       if (!res.ok) {
         setSavingEdit(false);
-        setEditError(result.error || "Failed to update email.");
+        setEditError(result.error || "Het e-mailadres kon niet worden gewijzigd.");
         return;
       }
       if (result.warning) {
         setMessage(result.warning);
       } else {
-        setMessage(`Email updated — a password reset link was sent to ${editEmail.trim()}.`);
+        setMessage(
+          `E-mailadres gewijzigd — er is een link om een wachtwoord te kiezen gestuurd naar ${editEmail.trim()}.`
+        );
       }
     }
 
@@ -130,7 +132,7 @@ export default function CompaniesPage() {
   async function handleDelete(company) {
     if (
       !confirm(
-        `Remove ${company.company_name || company.email}? This deletes their login and all their registrations.`
+        `${company.company_name || company.email} verwijderen? Hiermee worden de inlog en alle inschrijvingen van dit bedrijf verwijderd.`
       )
     )
       return;
@@ -145,53 +147,54 @@ export default function CompaniesPage() {
     if (res.ok) load();
     else {
       const result = await res.json();
-      alert(result.error || "Failed to delete.");
+      alert(result.error || "Verwijderen mislukt.");
     }
   }
 
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-forest">Companies</h2>
+        <h2 className="font-display text-2xl font-bold text-forest">Bedrijven</h2>
         <p className="text-ink/60">
-          Invite a company by email — they'll get a link to set their password.
+          Nodig een bedrijf uit per e-mail. Het bedrijf krijgt een link om een
+          wachtwoord te kiezen.
         </p>
       </div>
 
       <form onSubmit={handleInvite} className="card grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <input
           className="input"
-          placeholder="Company name"
+          placeholder="Bedrijfsnaam"
           value={companyName}
           onChange={(e) => setCompanyName(e.target.value)}
         />
         <input
           className="input"
           type="email"
-          placeholder="contact@company.com"
+          placeholder="contact@bedrijf.nl"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
         />
         <button className="btn btn-primary" disabled={sending}>
-          {sending ? "Sending…" : "Send invite"}
+          {sending ? "Versturen…" : "Uitnodiging versturen"}
         </button>
         {error && <p className="text-sm text-danger sm:col-span-3">{error}</p>}
         {message && <p className="text-sm text-forest sm:col-span-3">{message}</p>}
       </form>
 
       {loading ? (
-        <p className="text-ink/50">Loading…</p>
+        <p className="text-ink/50">Laden…</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="table-base">
             <thead>
               <tr>
-                <th>Company</th>
-                <th>Email</th>
-                <th>Max morning</th>
-                <th>Max afternoon</th>
-                <th>Invited</th>
+                <th>Bedrijf</th>
+                <th>E-mailadres</th>
+                <th>Max. ochtend</th>
+                <th>Max. middag</th>
+                <th>Uitgenodigd</th>
                 <th></th>
               </tr>
             </thead>
@@ -220,7 +223,7 @@ export default function CompaniesPage() {
                           className="input"
                           type="number"
                           min="0"
-                          placeholder="Unlimited"
+                          placeholder="Onbeperkt"
                           value={editMorning}
                           onChange={(e) => setEditMorning(e.target.value)}
                         />
@@ -230,25 +233,25 @@ export default function CompaniesPage() {
                           className="input"
                           type="number"
                           min="0"
-                          placeholder="Unlimited"
+                          placeholder="Onbeperkt"
                           value={editAfternoon}
                           onChange={(e) => setEditAfternoon(e.target.value)}
                         />
                       </td>
-                      <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                      <td>{new Date(c.created_at).toLocaleDateString("nl-NL")}</td>
                       <td className="space-x-2 whitespace-nowrap">
                         <button
                           className="btn btn-primary text-xs"
                           onClick={() => saveEdit(c.id, c.email)}
                           disabled={savingEdit}
                         >
-                          {savingEdit ? "Saving…" : "Save"}
+                          {savingEdit ? "Opslaan…" : "Opslaan"}
                         </button>
                         <button
                           className="btn btn-secondary text-xs"
                           onClick={() => setEditingId(null)}
                         >
-                          Cancel
+                          Annuleren
                         </button>
                         {editError && (
                           <p className="mt-1 text-xs text-danger">{editError}</p>
@@ -259,21 +262,21 @@ export default function CompaniesPage() {
                     <>
                       <td>{c.company_name || <span className="text-ink/40">—</span>}</td>
                       <td>{c.email}</td>
-                      <td>{c.max_morning ?? <span className="text-ink/40">Unlimited</span>}</td>
-                      <td>{c.max_afternoon ?? <span className="text-ink/40">Unlimited</span>}</td>
-                      <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                      <td>{c.max_morning ?? <span className="text-ink/40">Onbeperkt</span>}</td>
+                      <td>{c.max_afternoon ?? <span className="text-ink/40">Onbeperkt</span>}</td>
+                      <td>{new Date(c.created_at).toLocaleDateString("nl-NL")}</td>
                       <td className="space-x-2 whitespace-nowrap">
                         <button
                           className="text-sm text-forest underline"
                           onClick={() => startEdit(c)}
                         >
-                          Edit
+                          Wijzigen
                         </button>
                         <button
                           className="text-sm text-danger underline"
                           onClick={() => handleDelete(c)}
                         >
-                          Remove
+                          Verwijderen
                         </button>
                       </td>
                     </>
@@ -283,7 +286,7 @@ export default function CompaniesPage() {
               {companies.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-ink/40">
-                    No companies invited yet.
+                    Nog geen bedrijven uitgenodigd.
                   </td>
                 </tr>
               )}
