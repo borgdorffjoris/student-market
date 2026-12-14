@@ -4,22 +4,25 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        ink: "#1F2A24",        // near-black green-tinted text
-        paper: "#F6F4EC",      // warm paper background
-        line: "#D8D2C0",       // hairline rule
-        forest: "#2F4B3C",     // primary brand
-        forestDark: "#203528",
-        brass: "#B08A3E",      // accent
-        brassLight: "#E9DDBB",
-        danger: "#9B3B2C",
+        ink: "#1B2A4A",        // donkere blauwe tekstkleur
+        paper: "#F4F8FC",      // lichte achtergrond
+        line: "#D5DFEA",       // dunne lijnen
+        forest: "#274A8B",     // hoofdkleur (donkerblauw uit het logo)
+        forestDark: "#1B3566",
+        brass: "#F39530",      // accent (oranje uit het logo)
+        brassLight: "#FCE3C6",
+        danger: "#B3261E",
+        magenta: "#C0306F",    // logo: roze
+        leaf: "#8AB32E",       // logo: groen
+        azure: "#0A9BDB",      // logo: lichtblauw
       },
       fontFamily: {
-        display: ["'Fraunces'", "Georgia", "serif"],
+        display: ["'Montserrat'", "system-ui", "sans-serif"],
         body: ["'Inter'", "system-ui", "sans-serif"],
       },
       borderRadius: {
-        sm: "3px",
-        md: "5px",
+        sm: "6px",
+        md: "12px",
       },
     },
   },
