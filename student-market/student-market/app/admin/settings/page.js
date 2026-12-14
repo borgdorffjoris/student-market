@@ -14,6 +14,12 @@ export default function SettingsPage() {
   const [wipeError, setWipeError] = useState("");
   const [wipeDone, setWipeDone] = useState(false);
 
+  const [admins, setAdmins] = useState([]);
+  const [adminEmail, setAdminEmail] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [adminError, setAdminError] = useState("");
+  const [adminOk, setAdminOk] = useState("");
+
   async function load() {
     const { data, error: loadError } = await supabase
       .from("app_settings")
@@ -24,8 +30,18 @@ export default function SettingsPage() {
     setEnabled(data ? data.company_editing_enabled : true);
   }
 
+  async function loadAdmins() {
+    const { data } = await supabase
+      .from("profiles")
+      .select("id, email")
+      .eq("role", "admin")
+      .order("email");
+    setAdmins(data || []);
+  }
+
   useEffect(() => {
     load();
+    loadAdmins();
   }, []);
 
   async function toggle() {
@@ -53,6 +69,38 @@ export default function SettingsPage() {
       return;
     }
     setEnabled(next);
+  }
+
+  async function inviteAdmin(e) {
+    e.preventDefault();
+    setAdminError("");
+    setAdminOk("");
+    const email = adminEmail.trim();
+    if (!email) return;
+    setInviting(true);
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
+    try {
+      const res = await fetch("/api/invite-admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAdminError(json.error || "Uitnodigen is niet gelukt.");
+      } else {
+        setAdminOk("Uitnodiging verstuurd naar " + email + ". Die persoon kiest zelf een wachtwoord.");
+        setAdminEmail("");
+        loadAdmins();
+      }
+    } catch (err) {
+      setAdminError("Uitnodigen is niet gelukt: " + err.message);
+    }
+    setInviting(false);
   }
 
   async function wipeAll() {
@@ -114,6 +162,41 @@ export default function SettingsPage() {
               : "Inschrijven openen"}
           </button>
         )}
+      </div>
+
+      <div className="card space-y-4">
+        <div>
+          <h3 className="font-medium text-ink">Beheerders</h3>
+          <p className="text-ink/60">
+            Beheerders kunnen alles in dit scherm doen. Nodig iemand uit met een
+            e-mailadres. Die persoon krijgt een mail en kiest zelf een wachtwoord.
+          </p>
+        </div>
+
+        {admins.length > 0 && (
+          <ul className="list-disc pl-5 text-ink">
+            {admins.map((a) => (
+              <li key={a.id}>{a.email}</li>
+            ))}
+          </ul>
+        )}
+
+        <form onSubmit={inviteAdmin} className="flex flex-wrap gap-2">
+          <input
+            className="input flex-1"
+            type="email"
+            value={adminEmail}
+            onChange={(e) => setAdminEmail(e.target.value)}
+            placeholder="E-mailadres van de nieuwe beheerder"
+            required
+          />
+          <button className="btn btn-primary" type="submit" disabled={inviting}>
+            {inviting ? "Bezig…" : "Beheerder uitnodigen"}
+          </button>
+        </form>
+
+        {adminError && <p className="text-sm text-danger">{adminError}</p>}
+        {adminOk && <p className="text-forest">{adminOk}</p>}
       </div>
 
       <div className="card space-y-4">
