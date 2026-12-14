@@ -20,6 +20,7 @@ export default function CompanyPage() {
   const [registered, setRegistered] = useState([]);
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(getDefaultSession());
+  const [pending, setPending] = useState(null); // { student, session } wacht op bevestiging
 
   const [maxMorning, setMaxMorning] = useState(null);
   const [maxAfternoon, setMaxAfternoon] = useState(null);
@@ -115,10 +116,23 @@ export default function CompanyPage() {
 
     if (insertError) {
       if (insertError.code === "23505") {
-        setStatus({
-          type: "error",
-          text: `${fullName(student)} already has a ${session} registration (with another company).`,
-        });
+        // Al ingeschreven voor dit dagdeel: is dat bij ons zelf of bij een ander bedrijf?
+        const { data: own } = await supabase
+          .from("registrations")
+          .select("id")
+          .eq("student_id", student.id)
+          .eq("session", session)
+          .eq("company_id", userId)
+          .maybeSingle();
+
+        if (own) {
+          setStatus({
+            type: "error",
+            text: `${fullName(student)} is already registered with you for the ${session} session.`,
+          });
+        } else {
+          setPending({ student, session });
+        }
       } else {
         setStatus({ type: "error", text: insertError.message });
       }
@@ -128,6 +142,31 @@ export default function CompanyPage() {
     setStatus({
       type: "ok",
       text: `Registered ${fullName(student)} (${student.student_number}) for the ${session} session.`,
+    });
+    setStudentNumber("");
+    load();
+  }
+
+  async function handleOverride() {
+    if (!pending) return;
+    const { student, session: pendingSession } = pending;
+
+    setBusy(true);
+    const { error } = await supabase.rpc("overwrite_registration", {
+      p_student_id: student.id,
+      p_session: pendingSession,
+    });
+    setBusy(false);
+    setPending(null);
+
+    if (error) {
+      setStatus({ type: "error", text: error.message });
+      return;
+    }
+
+    setStatus({
+      type: "ok",
+      text: `Registered ${fullName(student)} (${student.student_number}) for the ${pendingSession} session. The previous registration was replaced.`,
     });
     setStudentNumber("");
     load();
@@ -238,6 +277,37 @@ export default function CompanyPage() {
           </table>
         )}
       </div>
+
+      {pending && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="card w-full max-w-sm space-y-4">
+            <h3 className="font-display text-xl font-semibold text-forest">
+              Replace registration?
+            </h3>
+            <p className="text-ink/70">
+              {fullName(pending.student)} is already registered for the{" "}
+              {pending.session} session with another company. Do you want to
+              replace that registration with yours?
+            </p>
+            <div className="flex gap-2">
+              <button
+                className="btn btn-primary"
+                onClick={handleOverride}
+                disabled={busy}
+              >
+                {busy ? "Saving…" : "Yes, replace it"}
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setPending(null)}
+                disabled={busy}
+              >
+                No, cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
