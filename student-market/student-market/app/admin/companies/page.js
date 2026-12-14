@@ -3,81 +3,39 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 
-function getDefaultSession() {
-  const hour = new Date().getHours();
-  return hour < 12 ? "morning" : "afternoon";
-}
-
-function fullName(s) {
-  return [s.first_name, s.infix, s.last_name].filter(Boolean).join(" ");
-}
-
-function sessionNl(s) {
-  return s === "morning" ? "ochtend" : "middag";
-}
-
-function isSessionFull(err) {
-  return String(err?.message || "").includes("SESSION_FULL");
-}
-
-function isEditingClosed(err) {
-  return String(err?.message || "").includes("EDITING_CLOSED");
-}
-
-const CLOSED_TEXT =
-  "Het inschrijven is gesloten. Je kunt geen leerlingen meer inschrijven of je maximum aanpassen.";
-
-export default function CompanyPage() {
-  const [userId, setUserId] = useState(null);
-  const [studentNumber, setStudentNumber] = useState("");
-  const [status, setStatus] = useState(null); // { type: 'ok'|'error', text }
-  const [busy, setBusy] = useState(false);
-  const [registered, setRegistered] = useState([]);
+export default function CompaniesPage() {
+  const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState(getDefaultSession());
-  const [pending, setPending] = useState(null); // { student, session, otherCompany }
-  const [fullInfo, setFullInfo] = useState(null); // { session, max, overriding }
-  const [capacityOpen, setCapacityOpen] = useState(false);
-  const [editingEnabled, setEditingEnabled] = useState(true);
 
-  const [maxMorning, setMaxMorning] = useState(null);
-  const [maxAfternoon, setMaxAfternoon] = useState(null);
-  const [morningInput, setMorningInput] = useState("");
-  const [afternoonInput, setAfternoonInput] = useState("");
-  const [savingMax, setSavingMax] = useState(false);
-  const [maxMessage, setMaxMessage] = useState("");
+  const [email, setEmail] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const [editingId, setEditingId] = useState(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editMorning, setEditMorning] = useState("");
+  const [editAfternoon, setEditAfternoon] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  async function authHeader() {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    return { Authorization: `Bearer ${session?.access_token}` };
+  }
 
   async function load() {
-    const {
-      data: { session: authSession },
-    } = await supabase.auth.getSession();
-    if (!authSession) return;
-    setUserId(authSession.user.id);
-
-    const { data: settings } = await supabase
-      .from("app_settings")
-      .select("company_editing_enabled")
-      .eq("id", true)
-      .maybeSingle();
-    setEditingEnabled(settings?.company_editing_enabled ?? true);
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("max_morning, max_afternoon")
-      .eq("id", authSession.user.id)
-      .maybeSingle();
-    setMaxMorning(profile?.max_morning ?? null);
-    setMaxAfternoon(profile?.max_afternoon ?? null);
-    setMorningInput(profile?.max_morning ?? "");
-    setAfternoonInput(profile?.max_afternoon ?? "");
-
+    setLoading(true);
     const { data } = await supabase
-      .from("registrations")
-      .select("id, session, created_at, students(student_number, first_name, infix, last_name)")
-      .eq("company_id", authSession.user.id)
+      .from("profiles")
+      .select("id, email, company_name, max_morning, max_afternoon, created_at")
+      .eq("role", "company")
       .order("created_at", { ascending: false });
-
-    setRegistered(data || []);
+    setCompanies(data || []);
     setLoading(false);
   }
 
@@ -85,340 +43,252 @@ export default function CompanyPage() {
     load();
   }, []);
 
-  const morningCount = registered.filter((r) => r.session === "morning").length;
-  const afternoonCount = registered.filter((r) => r.session === "afternoon").length;
+  async function handleInvite(e) {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    if (!email.trim()) return;
 
-  function maxFor(sessionName) {
-    return sessionName === "morning" ? maxMorning : maxAfternoon;
+    setSending(true);
+    const headers = await authHeader();
+
+    const res = await fetch("/api/invite-company", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ email: email.trim(), companyName: companyName.trim() }),
+    });
+
+    const result = await res.json();
+    setSending(false);
+
+    if (!res.ok) {
+      setError(result.error || "Something went wrong.");
+      return;
+    }
+
+    setMessage(`Invite sent to ${email.trim()}.`);
+    setEmail("");
+    setCompanyName("");
+    load();
   }
 
-  async function handleSaveMax(e) {
-    e.preventDefault();
-    setSavingMax(true);
-    setMaxMessage("");
+  function startEdit(c) {
+    setEditingId(c.id);
+    setEditName(c.company_name || "");
+    setEditEmail(c.email);
+    setEditMorning(c.max_morning ?? "");
+    setEditAfternoon(c.max_afternoon ?? "");
+    setEditError("");
+  }
 
-    const morningValue = morningInput === "" ? null : Number(morningInput);
-    const afternoonValue = afternoonInput === "" ? null : Number(afternoonInput);
+  async function saveEdit(id, originalEmail) {
+    setSavingEdit(true);
+    setEditError("");
 
-    const { error } = await supabase
+    // Update name + capacity via the normal client (allowed by RLS).
+    const { error: profileError } = await supabase
       .from("profiles")
-      .update({ max_morning: morningValue, max_afternoon: afternoonValue })
-      .eq("id", userId);
+      .update({
+        company_name: editName.trim() || null,
+        max_morning: editMorning === "" ? null : Number(editMorning),
+        max_afternoon: editAfternoon === "" ? null : Number(editAfternoon),
+      })
+      .eq("id", id);
 
-    setSavingMax(false);
-    if (error) {
-      if (isEditingClosed(error)) {
-        setEditingEnabled(false);
-        setMaxMessage(CLOSED_TEXT);
-      } else {
-        setMaxMessage(error.message);
-      }
-    } else {
-      setMaxMorning(morningValue);
-      setMaxAfternoon(afternoonValue);
-      setMaxMessage("Saved.");
-    }
-  }
-
-  async function handleRegister(e) {
-    e.preventDefault();
-    setStatus(null);
-    const number = studentNumber.trim();
-    if (!number) return;
-
-    setBusy(true);
-
-    const { data: student, error: findError } = await supabase
-      .from("students")
-      .select("id, first_name, infix, last_name, student_number")
-      .eq("student_number", number)
-      .maybeSingle();
-
-    if (findError || !student) {
-      setStatus({ type: "error", text: `No student found with number "${number}".` });
-      setBusy(false);
+    if (profileError) {
+      setSavingEdit(false);
+      setEditError(profileError.message);
       return;
     }
 
-    const { error: insertError } = await supabase.from("registrations").insert({
-      student_id: student.id,
-      company_id: userId,
-      session,
-    });
-
-    if (insertError) {
-      if (isEditingClosed(insertError)) {
-        setEditingEnabled(false);
-        setStatus({ type: "error", text: CLOSED_TEXT });
-      } else if (isSessionFull(insertError)) {
-        setFullInfo({ session, max: maxFor(session), overriding: false });
-      } else if (insertError.code === "23505") {
-        // Al ingeschreven voor dit dagdeel: is dat bij ons zelf of bij een ander bedrijf?
-        const { data: own } = await supabase
-          .from("registrations")
-          .select("id")
-          .eq("student_id", student.id)
-          .eq("session", session)
-          .eq("company_id", userId)
-          .maybeSingle();
-
-        if (own) {
-          setStatus({
-            type: "error",
-            text: `${fullName(student)} is already registered with you for the ${session} session.`,
-          });
-        } else {
-          const { data: otherName } = await supabase.rpc("registration_company_name", {
-            p_student_id: student.id,
-            p_session: session,
-          });
-          setPending({ student, session, otherCompany: otherName || null });
-        }
-      } else {
-        setStatus({ type: "error", text: insertError.message });
+    // Email changes need the admin API (it touches the login itself).
+    if (editEmail.trim() !== originalEmail) {
+      const headers = await authHeader();
+      const res = await fetch("/api/update-company", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ companyId: id, email: editEmail.trim() }),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        setSavingEdit(false);
+        setEditError(result.error || "Failed to update email.");
+        return;
       }
-      setBusy(false);
-      return;
+      if (result.warning) {
+        setMessage(result.warning);
+      } else {
+        setMessage(`Email updated — a password reset link was sent to ${editEmail.trim()}.`);
+      }
     }
 
-    setBusy(false);
-    setStatus({
-      type: "ok",
-      text: `Registered ${fullName(student)} (${student.student_number}) for the ${session} session.`,
-    });
-    setStudentNumber("");
+    setSavingEdit(false);
+    setEditingId(null);
     load();
   }
 
-  async function handleOverride() {
-    if (!pending) return;
-    const { student, session: pendingSession } = pending;
-
-    setBusy(true);
-    const { error } = await supabase.rpc("overwrite_registration", {
-      p_student_id: student.id,
-      p_session: pendingSession,
-    });
-    setBusy(false);
-    setPending(null);
-
-    if (error) {
-      if (isEditingClosed(error)) {
-        setEditingEnabled(false);
-        setStatus({ type: "error", text: CLOSED_TEXT });
-      } else if (isSessionFull(error)) {
-        setFullInfo({
-          session: pendingSession,
-          max: maxFor(pendingSession),
-          overriding: true,
-        });
-      } else {
-        setStatus({ type: "error", text: error.message });
-      }
+  async function handleDelete(company) {
+    if (
+      !confirm(
+        `Remove ${company.company_name || company.email}? This deletes their login and all their registrations.`
+      )
+    )
       return;
-    }
 
-    setStatus({
-      type: "ok",
-      text: `Registered ${fullName(student)} (${student.student_number}) for the ${pendingSession} session. The previous registration was replaced.`,
+    const headers = await authHeader();
+    const res = await fetch("/api/delete-company", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ companyId: company.id }),
     });
-    setStudentNumber("");
-    load();
+
+    if (res.ok) load();
+    else {
+      const result = await res.json();
+      alert(result.error || "Failed to delete.");
+    }
   }
 
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-forest">
-          Register a student
-        </h2>
-        <p className="text-ink/60">Choose the session, then enter a student number.</p>
+        <h2 className="font-display text-2xl font-semibold text-forest">Companies</h2>
+        <p className="text-ink/60">
+          Invite a company by email — they'll get a link to set their password.
+        </p>
       </div>
 
-      {!editingEnabled && (
-        <div className="card space-y-1">
-          <p className="font-medium text-ink">Inschrijven gesloten</p>
-          <p className="text-ink/70">
-            Je kunt geen leerlingen meer inschrijven en je maximum niet meer
-            aanpassen. Je ziet hieronder nog wel je ingeschreven leerlingen.
-          </p>
-        </div>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          className={session === "morning" ? "btn btn-primary" : "btn btn-secondary"}
-          onClick={() => setSession("morning")}
-        >
-          Morning {maxMorning != null && `(${morningCount}/${maxMorning})`}
-        </button>
-        <button
-          className={session === "afternoon" ? "btn btn-primary" : "btn btn-secondary"}
-          onClick={() => setSession("afternoon")}
-        >
-          Afternoon {maxAfternoon != null && `(${afternoonCount}/${maxAfternoon})`}
-        </button>
-      </div>
-
-      <form onSubmit={handleRegister} className="card flex flex-col gap-3 sm:flex-row">
+      <form onSubmit={handleInvite} className="card grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <input
           className="input"
-          placeholder="Student number"
-          value={studentNumber}
-          onChange={(e) => setStudentNumber(e.target.value)}
-          disabled={!editingEnabled}
-          autoFocus
+          placeholder="Company name"
+          value={companyName}
+          onChange={(e) => setCompanyName(e.target.value)}
         />
-        <button
-          className="btn btn-primary whitespace-nowrap"
-          disabled={busy || !editingEnabled}
-        >
-          {busy ? "Checking…" : `Register for ${session}`}
+        <input
+          className="input"
+          type="email"
+          placeholder="contact@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+        <button className="btn btn-primary" disabled={sending}>
+          {sending ? "Sending…" : "Send invite"}
         </button>
+        {error && <p className="text-sm text-danger sm:col-span-3">{error}</p>}
+        {message && <p className="text-sm text-forest sm:col-span-3">{message}</p>}
       </form>
 
-      {status && (
-        <p className={status.type === "ok" ? "text-forest" : "text-danger"}>
-          {status.text}
-        </p>
-      )}
-
-      <details
-        className="card"
-        open={capacityOpen}
-        onToggle={(e) => setCapacityOpen(e.currentTarget.open)}
-      >
-        <summary className="cursor-pointer font-medium text-ink">
-          Your capacity per session
-        </summary>
-        <form onSubmit={handleSaveMax} className="mt-4 flex flex-wrap items-end gap-3">
-          <div>
-            <label className="mb-1 block text-sm text-ink/70">Max in the morning</label>
-            <input
-              type="number"
-              min="0"
-              className="input w-36"
-              placeholder="Unlimited"
-              value={morningInput}
-              onChange={(e) => setMorningInput(e.target.value)}
-              disabled={!editingEnabled}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm text-ink/70">Max in the afternoon</label>
-            <input
-              type="number"
-              min="0"
-              className="input w-36"
-              placeholder="Unlimited"
-              value={afternoonInput}
-              onChange={(e) => setAfternoonInput(e.target.value)}
-              disabled={!editingEnabled}
-            />
-          </div>
-          <button className="btn btn-primary" disabled={savingMax || !editingEnabled}>
-            {savingMax ? "Saving…" : "Save"}
-          </button>
-          {maxMessage && <span className="text-sm text-forest">{maxMessage}</span>}
-        </form>
-        <p className="mt-2 text-sm text-ink/50">Leave a field empty for no limit.</p>
-      </details>
-
-      <div>
-        <h3 className="mb-3 font-medium text-ink">Your registered students</h3>
-        {loading ? (
-          <p className="text-ink/50">Loading…</p>
-        ) : registered.length === 0 ? (
-          <p className="text-ink/50">None yet.</p>
-        ) : (
+      {loading ? (
+        <p className="text-ink/50">Loading…</p>
+      ) : (
+        <div className="overflow-x-auto">
           <table className="table-base">
             <thead>
               <tr>
-                <th>Student #</th>
-                <th>Name</th>
-                <th>Session</th>
+                <th>Company</th>
+                <th>Email</th>
+                <th>Max morning</th>
+                <th>Max afternoon</th>
+                <th>Invited</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
-              {registered.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.students?.student_number}</td>
-                  <td>{r.students ? fullName(r.students) : ""}</td>
-                  <td className="capitalize">{r.session}</td>
+              {companies.map((c) => (
+                <tr key={c.id}>
+                  {editingId === c.id ? (
+                    <>
+                      <td>
+                        <input
+                          className="input"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="input"
+                          type="email"
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="input"
+                          type="number"
+                          min="0"
+                          placeholder="Unlimited"
+                          value={editMorning}
+                          onChange={(e) => setEditMorning(e.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="input"
+                          type="number"
+                          min="0"
+                          placeholder="Unlimited"
+                          value={editAfternoon}
+                          onChange={(e) => setEditAfternoon(e.target.value)}
+                        />
+                      </td>
+                      <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                      <td className="space-x-2 whitespace-nowrap">
+                        <button
+                          className="btn btn-primary text-xs"
+                          onClick={() => saveEdit(c.id, c.email)}
+                          disabled={savingEdit}
+                        >
+                          {savingEdit ? "Saving…" : "Save"}
+                        </button>
+                        <button
+                          className="btn btn-secondary text-xs"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </button>
+                        {editError && (
+                          <p className="mt-1 text-xs text-danger">{editError}</p>
+                        )}
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td>{c.company_name || <span className="text-ink/40">—</span>}</td>
+                      <td>{c.email}</td>
+                      <td>{c.max_morning ?? <span className="text-ink/40">Unlimited</span>}</td>
+                      <td>{c.max_afternoon ?? <span className="text-ink/40">Unlimited</span>}</td>
+                      <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                      <td className="space-x-2 whitespace-nowrap">
+                        <button
+                          className="text-sm text-forest underline"
+                          onClick={() => startEdit(c)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="text-sm text-danger underline"
+                          onClick={() => handleDelete(c)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
+              {companies.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-ink/40">
+                    No companies invited yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
-        )}
-      </div>
-
-      {pending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="card w-full max-w-sm space-y-4">
-            <h3 className="font-display text-xl font-semibold text-forest">
-              Replace registration?
-            </h3>
-            <p className="text-ink/70">
-              {fullName(pending.student)} is already registered for the{" "}
-              {pending.session} session with{" "}
-              {pending.otherCompany || "another company"}. Do you want to
-              replace that registration with yours?
-            </p>
-            <div className="flex gap-2">
-              <button
-                className="btn btn-primary"
-                onClick={handleOverride}
-                disabled={busy}
-              >
-                {busy ? "Saving…" : "Yes, replace it"}
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => setPending(null)}
-                disabled={busy}
-              >
-                No, cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {fullInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="card w-full max-w-sm space-y-4">
-            <h3 className="font-display text-xl font-semibold text-forest">
-              Maximum bereikt
-            </h3>
-            <p className="text-ink/70">
-              Je hebt{" "}
-              {fullInfo.max != null
-                ? `het maximum van ${fullInfo.max} leerlingen`
-                : "je maximum"}{" "}
-              voor de {sessionNl(fullInfo.session)} bereikt. Je kunt deze leerling
-              pas inschrijven als je je maximum hebt aangepast. Pas het aan onder
-              &quot;Your capacity per session&quot; en probeer het dan opnieuw.
-            </p>
-            {fullInfo.overriding && (
-              <p className="text-sm text-ink/60">
-                De bestaande inschrijving bij het andere bedrijf is niet gewijzigd.
-              </p>
-            )}
-            <div className="flex gap-2">
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  setFullInfo(null);
-                  setCapacityOpen(true);
-                }}
-              >
-                Maximum aanpassen
-              </button>
-              <button className="btn btn-secondary" onClick={() => setFullInfo(null)}>
-                Sluiten
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>
