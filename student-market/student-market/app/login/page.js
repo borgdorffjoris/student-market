@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "@/app/components/Logo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function LoginPage() {
     });
 
     if (signInError) {
-      setError("That email and password combination doesn't work.");
+      setError("Dit e-mailadres en wachtwoord kloppen niet.");
       setLoading(false);
       return;
     }
@@ -42,7 +43,7 @@ export default function LoginPage() {
     if (profile?.role === "admin") router.replace("/admin");
     else if (profile?.role === "company") router.replace("/company");
     else {
-      setError("This account isn't set up yet. Contact the organizer.");
+      setError("Dit account is nog niet ingesteld. Neem contact op met de organisator.");
       setLoading(false);
     }
   }
@@ -62,31 +63,41 @@ export default function LoginPage() {
     if (error) {
       setForgotError(error.message);
     } else {
-      setForgotMessage("If that email has an account, a reset link is on its way.");
+      setForgotMessage(
+        "Als dit e-mailadres een account heeft, is er een link onderweg."
+      );
     }
   }
+
+  const logoBlock = (
+    <div className="mb-8 flex justify-center rounded-md border border-line bg-white px-6 py-5 shadow-sm">
+      <Logo size="lg" />
+    </div>
+  );
 
   if (showForgot) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-paper px-4">
         <div className="w-full max-w-sm">
-          <h1 className="mb-1 font-display text-3xl font-semibold text-forest">
-            Reset your password
+          {logoBlock}
+          <h1 className="mb-1 font-display text-2xl font-bold text-forest">
+            Wachtwoord opnieuw instellen
           </h1>
           <p className="mb-8 text-ink/60">
-            Enter your email and we'll send you a link to set a new password.
+            Vul je e-mailadres in, dan sturen we je een link om een nieuw
+            wachtwoord te kiezen.
           </p>
 
           <form onSubmit={handleForgotSubmit} className="card space-y-4">
             <div>
-              <label className="mb-1 block text-sm text-ink/70">Email</label>
+              <label className="mb-1 block text-sm text-ink/70">E-mailadres</label>
               <input
                 className="input"
                 type="email"
                 required
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
-                placeholder="you@company.com"
+                placeholder="jij@bedrijf.nl"
               />
             </div>
 
@@ -94,7 +105,7 @@ export default function LoginPage() {
             {forgotMessage && <p className="text-sm text-forest">{forgotMessage}</p>}
 
             <button className="btn btn-primary w-full" disabled={forgotSending}>
-              {forgotSending ? "Sending…" : "Send reset link"}
+              {forgotSending ? "Bezig met versturen…" : "Stuur de link"}
             </button>
           </form>
 
@@ -106,7 +117,7 @@ export default function LoginPage() {
               setForgotError("");
             }}
           >
-            Back to sign in
+            Terug naar inloggen
           </button>
         </div>
       </main>
@@ -116,25 +127,26 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-paper px-4">
       <div className="w-full max-w-sm">
-        <h1 className="mb-1 font-display text-3xl font-semibold text-forest">
-          Student Market
+        {logoBlock}
+        <h1 className="mb-1 font-display text-2xl font-bold text-forest">
+          Welkom
         </h1>
-        <p className="mb-8 text-ink/60">Sign in to continue.</p>
+        <p className="mb-8 text-ink/60">Log in om verder te gaan.</p>
 
         <form onSubmit={handleSubmit} className="card space-y-4">
           <div>
-            <label className="mb-1 block text-sm text-ink/70">Email</label>
+            <label className="mb-1 block text-sm text-ink/70">E-mailadres</label>
             <input
               className="input"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
+              placeholder="jij@bedrijf.nl"
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm text-ink/70">Password</label>
+            <label className="mb-1 block text-sm text-ink/70">Wachtwoord</label>
             <input
               className="input"
               type="password"
@@ -148,7 +160,7 @@ export default function LoginPage() {
           {error && <p className="text-sm text-danger">{error}</p>}
 
           <button className="btn btn-primary w-full" disabled={loading}>
-            {loading ? "Signing in…" : "Sign in"}
+            {loading ? "Bezig met inloggen…" : "Inloggen"}
           </button>
         </form>
 
@@ -156,7 +168,7 @@ export default function LoginPage() {
           className="mt-4 text-sm text-forest underline"
           onClick={() => setShowForgot(true)}
         >
-          Forgot password?
+          Wachtwoord vergeten?
         </button>
       </div>
     </main>
