@@ -12,7 +12,7 @@ export async function POST(request) {
   const token = authHeader.replace("Bearer ", "");
 
   if (!token) {
-    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+    return NextResponse.json({ error: "Je bent niet ingelogd." }, { status: 401 });
   }
 
   const {
@@ -21,7 +21,7 @@ export async function POST(request) {
   } = await anonClient.auth.getUser(token);
 
   if (userError || !user) {
-    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+    return NextResponse.json({ error: "Je bent niet ingelogd." }, { status: 401 });
   }
 
   const { data: profile } = await supabaseAdmin
@@ -31,16 +31,16 @@ export async function POST(request) {
     .single();
 
   if (profile?.role !== "admin") {
-    return NextResponse.json({ error: "Admins only." }, { status: 403 });
+    return NextResponse.json({ error: "Alleen voor beheerders." }, { status: 403 });
   }
 
   const { companyId } = await request.json();
   if (!companyId) {
-    return NextResponse.json({ error: "companyId is required." }, { status: 400 });
+    return NextResponse.json({ error: "Een bedrijf is verplicht." }, { status: 400 });
   }
 
-  // Deleting the auth user cascades to their profiles row (and their
-  // registrations, via the foreign key set up in the schema).
+  // Het verwijderen van de inlog verwijdert ook de rij in profiles en alle
+  // inschrijvingen van dit bedrijf (via de foreign key in het schema).
   const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(companyId);
 
   if (deleteError) {
