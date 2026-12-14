@@ -12,6 +12,10 @@ function fullName(s) {
   return [s.first_name, s.infix, s.last_name].filter(Boolean).join(" ");
 }
 
+function limitText(sessionName, max) {
+  return `You have reached your maximum of ${max} students for the ${sessionName} session. Raise the limit under "Your capacity per session" if you want to register more.`;
+}
+
 export default function CompanyPage() {
   const [userId, setUserId] = useState(null);
   const [studentNumber, setStudentNumber] = useState("");
@@ -20,7 +24,7 @@ export default function CompanyPage() {
   const [registered, setRegistered] = useState([]);
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(getDefaultSession());
-  const [pending, setPending] = useState(null); // { student, session } wacht op bevestiging
+  const [pending, setPending] = useState(null); // { student, session, otherCompany }
 
   const [maxMorning, setMaxMorning] = useState(null);
   const [maxAfternoon, setMaxAfternoon] = useState(null);
@@ -62,6 +66,10 @@ export default function CompanyPage() {
 
   const morningCount = registered.filter((r) => r.session === "morning").length;
   const afternoonCount = registered.filter((r) => r.session === "afternoon").length;
+
+  function maxFor(sessionName) {
+    return sessionName === "morning" ? maxMorning : maxAfternoon;
+  }
 
   async function handleSaveMax(e) {
     e.preventDefault();
@@ -112,10 +120,10 @@ export default function CompanyPage() {
       session,
     });
 
-    setBusy(false);
-
     if (insertError) {
-      if (insertError.code === "23505") {
+      if (insertError.message?.includes("SESSION_FULL")) {
+        setStatus({ type: "error", text: limitText(session, maxFor(session)) });
+      } else if (insertError.code === "23505") {
         // Al ingeschreven voor dit dagdeel: is dat bij ons zelf of bij een ander bedrijf?
         const { data: own } = await supabase
           .from("registrations")
@@ -131,14 +139,20 @@ export default function CompanyPage() {
             text: `${fullName(student)} is already registered with you for the ${session} session.`,
           });
         } else {
-          setPending({ student, session });
+          const { data: otherName } = await supabase.rpc("registration_company_name", {
+            p_student_id: student.id,
+            p_session: session,
+          });
+          setPending({ student, session, otherCompany: otherName || null });
         }
       } else {
         setStatus({ type: "error", text: insertError.message });
       }
+      setBusy(false);
       return;
     }
 
+    setBusy(false);
     setStatus({
       type: "ok",
       text: `Registered ${fullName(student)} (${student.student_number}) for the ${session} session.`,
@@ -160,7 +174,14 @@ export default function CompanyPage() {
     setPending(null);
 
     if (error) {
-      setStatus({ type: "error", text: error.message });
+      if (error.message?.includes("SESSION_FULL")) {
+        setStatus({
+          type: "error",
+          text: `${limitText(pendingSession, maxFor(pendingSession))} The existing registration was not changed.`,
+        });
+      } else {
+        setStatus({ type: "error", text: error.message });
+      }
       return;
     }
 
@@ -286,7 +307,8 @@ export default function CompanyPage() {
             </h3>
             <p className="text-ink/70">
               {fullName(pending.student)} is already registered for the{" "}
-              {pending.session} session with another company. Do you want to
+              {pending.session} session with{" "}
+              {pending.otherCompany || "another company"}. Do you want to
               replace that registration with yours?
             </p>
             <div className="flex gap-2">
