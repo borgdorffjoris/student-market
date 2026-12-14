@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "@/app/components/Logo";
 
 export default function CompanyLayout({ children }) {
   const router = useRouter();
@@ -56,18 +57,19 @@ export default function CompanyLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-paper">
-      <header className="border-b border-line bg-white/60">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-6 py-4">
-          <div>
-            <h1 className="font-display text-xl font-semibold text-forest">
-              Student Market
-            </h1>
-            <p className="text-sm text-ink/50">{companyName}</p>
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-6 py-4">
+          <Logo size="md" />
+          <div className="flex items-center gap-4">
+            <p className="hidden text-sm text-ink/60 sm:block">{companyName}</p>
+            <button onClick={handleLogout} className="btn btn-secondary text-sm">
+              Log out
+            </button>
           </div>
-          <button onClick={handleLogout} className="btn btn-secondary text-sm">
-            Log out
-          </button>
         </div>
+        <p className="mx-auto max-w-2xl px-6 pb-3 text-sm text-ink/60 sm:hidden">
+          {companyName}
+        </p>
       </header>
       <div className="mx-auto max-w-2xl px-6 py-8">{children}</div>
     </div>
