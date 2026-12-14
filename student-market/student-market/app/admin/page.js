@@ -3,10 +3,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 
-function fullName(s) {
-  return [s.first_name, s.infix, s.last_name].filter(Boolean).join(" ");
-}
-
 function csvEscape(value) {
   const str = value == null ? "" : String(value);
   if (str.includes(";") || str.includes('"') || str.includes("\n")) {
@@ -37,7 +33,7 @@ export default function AdminResultsPage() {
     (registrations || []).forEach((r) => {
       if (byStudent[r.student_id]) {
         byStudent[r.student_id][r.session] =
-          r.profiles?.company_name || r.profiles?.email || "Unknown company";
+          r.profiles?.company_name || r.profiles?.email || "Onbekend bedrijf";
       }
     });
 
@@ -82,14 +78,14 @@ export default function AdminResultsPage() {
       );
     });
 
-    // Leading BOM so Excel opens accented characters correctly.
+    // BOM vooraan, zodat Excel accenten goed weergeeft.
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
       type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `student-market-resultaten-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `pax-ontmoet-maas-en-waal-resultaten-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -100,9 +96,10 @@ export default function AdminResultsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-forest">Results</h2>
+          <h2 className="font-display text-2xl font-bold text-forest">Resultaten</h2>
           <p className="text-ink/60">
-            {bothDone} of {rows.length} students completed both sessions · {oneDone} completed one
+            {bothDone} van de {rows.length} leerlingen zijn voor beide dagdelen
+            ingeschreven · {oneDone} voor één dagdeel
           </p>
         </div>
         <button
@@ -110,16 +107,17 @@ export default function AdminResultsPage() {
           onClick={handleExport}
           disabled={rows.length === 0}
         >
-          Export CSV
+          Exporteer CSV
         </button>
       </div>
 
       {loading ? (
-        <p className="text-ink/50">Loading…</p>
+        <p className="text-ink/50">Laden…</p>
       ) : rows.length === 0 ? (
         <div className="card">
           <p className="text-ink/60">
-            No students yet. Add your student list under the "Students" tab.
+            Nog geen leerlingen. Voeg je leerlingenlijst toe onder het tabblad
+            &quot;Leerlingen&quot;.
           </p>
         </div>
       ) : (
@@ -133,8 +131,8 @@ export default function AdminResultsPage() {
                 <th>Achternaam</th>
                 <th>Mentor</th>
                 <th>Stamgroep</th>
-                <th>Morning</th>
-                <th>Afternoon</th>
+                <th>Ochtend</th>
+                <th>Middag</th>
               </tr>
             </thead>
             <tbody>
