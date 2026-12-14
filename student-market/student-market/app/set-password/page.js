@@ -7,6 +7,9 @@ import { supabase } from "@/lib/supabaseClient";
 export default function SetPasswordPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [tokenHash, setTokenHash] = useState("");
+  const [tokenType, setTokenType] = useState("invite");
+  const [verifying, setVerifying] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -14,7 +17,16 @@ export default function SetPasswordPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // Foutmelding uit de link zelf, bijvoorbeeld verlopen of al gebruikt
+    // Nieuwe links: bevatten token_hash, pas verbruikt na een klik op de knop
+    const search = new URLSearchParams(window.location.search);
+    const th = search.get("token_hash");
+    if (th) {
+      setTokenHash(th);
+      setTokenType(search.get("type") || "invite");
+      return;
+    }
+
+    // Oude links: foutmelding uit de link zelf
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     if (params.get("error")) {
       setLinkError(
@@ -23,8 +35,6 @@ export default function SetPasswordPage() {
       );
     }
 
-    // Supabase's invite/recovery link automatically creates a session
-    // once the page loads and the client picks up the URL hash.
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") {
         setReady(true);
@@ -35,7 +45,6 @@ export default function SetPasswordPage() {
       if (session) setReady(true);
     });
 
-    // Komt er na 8 seconden nog geen sessie, toon dan een melding
     const timer = setTimeout(() => {
       setLinkError(
         (prev) =>
@@ -49,6 +58,21 @@ export default function SetPasswordPage() {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  async function handleVerify() {
+    setVerifying(true);
+    setLinkError("");
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: tokenType,
+    });
+    setVerifying(false);
+    if (verifyError) {
+      setLinkError(verifyError.message);
+      return;
+    }
+    setReady(true);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -85,13 +109,7 @@ export default function SetPasswordPage() {
           Choose a password to finish setting up your company account.
         </p>
 
-        {!ready ? (
-          linkError ? (
-            <p className="text-sm text-danger">{linkError}</p>
-          ) : (
-            <p className="text-ink/50">Opening your invite link…</p>
-          )
-        ) : (
+        {ready ? (
           <form onSubmit={handleSubmit} className="card space-y-4">
             <div>
               <label className="mb-1 block text-sm text-ink/70">New password</label>
@@ -120,6 +138,25 @@ export default function SetPasswordPage() {
               {loading ? "Saving…" : "Save password & continue"}
             </button>
           </form>
+        ) : tokenHash ? (
+          <div className="card space-y-4">
+            <p className="text-ink/70">
+              Click the button below to continue and choose your password.
+            </p>
+            {linkError && <p className="text-sm text-danger">{linkError}</p>}
+            <button
+              type="button"
+              onClick={handleVerify}
+              className="btn btn-primary w-full"
+              disabled={verifying}
+            >
+              {verifying ? "One moment…" : "Continue"}
+            </button>
+          </div>
+        ) : linkError ? (
+          <p className="text-sm text-danger">{linkError}</p>
+        ) : (
+          <p className="text-ink/50">Opening your invite link…</p>
         )}
       </div>
     </main>
