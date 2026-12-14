@@ -48,7 +48,7 @@ export default function CompanyLayout({ children }) {
   if (checking) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-paper">
-        <p className="text-ink/50">Loading…</p>
+        <p className="text-ink/50">Laden…</p>
       </main>
     );
   }
@@ -63,7 +63,7 @@ export default function CompanyLayout({ children }) {
           <div className="flex items-center gap-4">
             <p className="hidden text-sm text-ink/60 sm:block">{companyName}</p>
             <button onClick={handleLogout} className="btn btn-secondary text-sm">
-              Log out
+              Uitloggen
             </button>
           </div>
         </div>
