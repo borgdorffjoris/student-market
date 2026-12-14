@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "@/app/components/Logo";
 
 export default function AdminLayout({ children }) {
   const router = useRouter();
@@ -63,11 +64,14 @@ export default function AdminLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-paper">
-      <header className="border-b border-line bg-white/60">
+      <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
-          <h1 className="font-display text-xl font-semibold text-forest">
-            Student Market · Admin
-          </h1>
+          <div className="flex items-center gap-4">
+            <Logo className="text-2xl" />
+            <span className="rounded-sm bg-brassLight px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-ink/70">
+              Admin
+            </span>
+          </div>
           <button onClick={handleLogout} className="btn btn-secondary text-sm">
             Log out
           </button>
