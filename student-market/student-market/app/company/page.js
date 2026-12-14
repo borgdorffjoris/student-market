@@ -20,6 +20,13 @@ function isSessionFull(err) {
   return String(err?.message || "").includes("SESSION_FULL");
 }
 
+function isEditingClosed(err) {
+  return String(err?.message || "").includes("EDITING_CLOSED");
+}
+
+const CLOSED_TEXT =
+  "Het inschrijven is gesloten. Je kunt geen leerlingen meer inschrijven of je maximum aanpassen.";
+
 export default function CompanyPage() {
   const [userId, setUserId] = useState(null);
   const [studentNumber, setStudentNumber] = useState("");
@@ -31,6 +38,7 @@ export default function CompanyPage() {
   const [pending, setPending] = useState(null); // { student, session, otherCompany }
   const [fullInfo, setFullInfo] = useState(null); // { session, max, overriding }
   const [capacityOpen, setCapacityOpen] = useState(false);
+  const [editingEnabled, setEditingEnabled] = useState(true);
 
   const [maxMorning, setMaxMorning] = useState(null);
   const [maxAfternoon, setMaxAfternoon] = useState(null);
@@ -45,6 +53,13 @@ export default function CompanyPage() {
     } = await supabase.auth.getSession();
     if (!authSession) return;
     setUserId(authSession.user.id);
+
+    const { data: settings } = await supabase
+      .from("app_settings")
+      .select("company_editing_enabled")
+      .eq("id", true)
+      .maybeSingle();
+    setEditingEnabled(settings?.company_editing_enabled ?? true);
 
     const { data: profile } = await supabase
       .from("profiles")
@@ -92,7 +107,12 @@ export default function CompanyPage() {
 
     setSavingMax(false);
     if (error) {
-      setMaxMessage(error.message);
+      if (isEditingClosed(error)) {
+        setEditingEnabled(false);
+        setMaxMessage(CLOSED_TEXT);
+      } else {
+        setMaxMessage(error.message);
+      }
     } else {
       setMaxMorning(morningValue);
       setMaxAfternoon(afternoonValue);
@@ -127,7 +147,10 @@ export default function CompanyPage() {
     });
 
     if (insertError) {
-      if (isSessionFull(insertError)) {
+      if (isEditingClosed(insertError)) {
+        setEditingEnabled(false);
+        setStatus({ type: "error", text: CLOSED_TEXT });
+      } else if (isSessionFull(insertError)) {
         setFullInfo({ session, max: maxFor(session), overriding: false });
       } else if (insertError.code === "23505") {
         // Al ingeschreven voor dit dagdeel: is dat bij ons zelf of bij een ander bedrijf?
@@ -180,7 +203,10 @@ export default function CompanyPage() {
     setPending(null);
 
     if (error) {
-      if (isSessionFull(error)) {
+      if (isEditingClosed(error)) {
+        setEditingEnabled(false);
+        setStatus({ type: "error", text: CLOSED_TEXT });
+      } else if (isSessionFull(error)) {
         setFullInfo({
           session: pendingSession,
           max: maxFor(pendingSession),
@@ -209,6 +235,16 @@ export default function CompanyPage() {
         <p className="text-ink/60">Choose the session, then enter a student number.</p>
       </div>
 
+      {!editingEnabled && (
+        <div className="card space-y-1">
+          <p className="font-medium text-ink">Inschrijven gesloten</p>
+          <p className="text-ink/70">
+            Je kunt geen leerlingen meer inschrijven en je maximum niet meer
+            aanpassen. Je ziet hieronder nog wel je ingeschreven leerlingen.
+          </p>
+        </div>
+      )}
+
       <div className="flex gap-2">
         <button
           className={session === "morning" ? "btn btn-primary" : "btn btn-secondary"}
@@ -230,9 +266,13 @@ export default function CompanyPage() {
           placeholder="Student number"
           value={studentNumber}
           onChange={(e) => setStudentNumber(e.target.value)}
+          disabled={!editingEnabled}
           autoFocus
         />
-        <button className="btn btn-primary whitespace-nowrap" disabled={busy}>
+        <button
+          className="btn btn-primary whitespace-nowrap"
+          disabled={busy || !editingEnabled}
+        >
           {busy ? "Checking…" : `Register for ${session}`}
         </button>
       </form>
@@ -261,6 +301,7 @@ export default function CompanyPage() {
               placeholder="Unlimited"
               value={morningInput}
               onChange={(e) => setMorningInput(e.target.value)}
+              disabled={!editingEnabled}
             />
           </div>
           <div>
@@ -272,9 +313,10 @@ export default function CompanyPage() {
               placeholder="Unlimited"
               value={afternoonInput}
               onChange={(e) => setAfternoonInput(e.target.value)}
+              disabled={!editingEnabled}
             />
           </div>
-          <button className="btn btn-primary" disabled={savingMax}>
+          <button className="btn btn-primary" disabled={savingMax || !editingEnabled}>
             {savingMax ? "Saving…" : "Save"}
           </button>
           {maxMessage && <span className="text-sm text-forest">{maxMessage}</span>}
