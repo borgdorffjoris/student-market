@@ -25,7 +25,7 @@ function isEditingClosed(err) {
 }
 
 const CLOSED_TEXT =
-  "Het inschrijven is gesloten. Je kunt geen leerlingen meer inschrijven of je maximum aanpassen.";
+  "Het inschrijven is gesloten. Je kunt geen leerlingen meer inschrijven of verwijderen en je maximum niet meer aanpassen.";
 
 export default function CompanyPage() {
   const [userId, setUserId] = useState(null);
@@ -37,7 +37,7 @@ export default function CompanyPage() {
   const [session, setSession] = useState(getDefaultSession());
   const [pending, setPending] = useState(null); // { student, session, otherCompany }
   const [fullInfo, setFullInfo] = useState(null); // { session, max, overriding }
-  const [toDelete, setToDelete] = useState(null); // registratie die verwijderd gaat worden
+  const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [capacityOpen, setCapacityOpen] = useState(false);
   const [editingEnabled, setEditingEnabled] = useState(true);
@@ -118,7 +118,7 @@ export default function CompanyPage() {
     } else {
       setMaxMorning(morningValue);
       setMaxAfternoon(afternoonValue);
-      setMaxMessage("Saved.");
+      setMaxMessage("Opgeslagen.");
     }
   }
 
@@ -137,7 +137,10 @@ export default function CompanyPage() {
       .maybeSingle();
 
     if (findError || !student) {
-      setStatus({ type: "error", text: `No student found with number "${number}".` });
+      setStatus({
+        type: "error",
+        text: `Er is geen leerling gevonden met nummer "${number}".`,
+      });
       setBusy(false);
       return;
     }
@@ -167,7 +170,7 @@ export default function CompanyPage() {
         if (own) {
           setStatus({
             type: "error",
-            text: `${fullName(student)} is already registered with you for the ${session} session.`,
+            text: `${fullName(student)} is al bij jou ingeschreven voor de ${sessionNl(session)}.`,
           });
         } else {
           const { data: otherName } = await supabase.rpc("registration_company_name", {
@@ -186,7 +189,7 @@ export default function CompanyPage() {
     setBusy(false);
     setStatus({
       type: "ok",
-      text: `Registered ${fullName(student)} (${student.student_number}) for the ${session} session.`,
+      text: `${fullName(student)} (${student.student_number}) is ingeschreven voor de ${sessionNl(session)}.`,
     });
     setStudentNumber("");
     load();
@@ -222,7 +225,7 @@ export default function CompanyPage() {
 
     setStatus({
       type: "ok",
-      text: `Registered ${fullName(student)} (${student.student_number}) for the ${pendingSession} session. The previous registration was replaced.`,
+      text: `${fullName(student)} (${student.student_number}) is ingeschreven voor de ${sessionNl(pendingSession)}. De eerdere inschrijving is vervangen.`,
     });
     setStudentNumber("");
     load();
@@ -273,10 +276,10 @@ export default function CompanyPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-forest">
-          Register a student
+        <h2 className="font-display text-2xl font-bold text-forest">
+          Leerling inschrijven
         </h2>
-        <p className="text-ink/60">Choose the session, then enter a student number.</p>
+        <p className="text-ink/60">Kies het dagdeel en voer een leerlingnummer in.</p>
       </div>
 
       {!editingEnabled && (
@@ -294,20 +297,20 @@ export default function CompanyPage() {
           className={session === "morning" ? "btn btn-primary" : "btn btn-secondary"}
           onClick={() => setSession("morning")}
         >
-          Morning {maxMorning != null && `(${morningCount}/${maxMorning})`}
+          Ochtend {maxMorning != null && `(${morningCount}/${maxMorning})`}
         </button>
         <button
           className={session === "afternoon" ? "btn btn-primary" : "btn btn-secondary"}
           onClick={() => setSession("afternoon")}
         >
-          Afternoon {maxAfternoon != null && `(${afternoonCount}/${maxAfternoon})`}
+          Middag {maxAfternoon != null && `(${afternoonCount}/${maxAfternoon})`}
         </button>
       </div>
 
       <form onSubmit={handleRegister} className="card flex flex-col gap-3 sm:flex-row">
         <input
           className="input"
-          placeholder="Student number"
+          placeholder="Leerlingnummer"
           value={studentNumber}
           onChange={(e) => setStudentNumber(e.target.value)}
           disabled={!editingEnabled}
@@ -317,7 +320,7 @@ export default function CompanyPage() {
           className="btn btn-primary whitespace-nowrap"
           disabled={busy || !editingEnabled}
         >
-          {busy ? "Checking…" : `Register for ${session}`}
+          {busy ? "Controleren…" : `Inschrijven voor de ${sessionNl(session)}`}
         </button>
       </form>
 
@@ -333,54 +336,54 @@ export default function CompanyPage() {
         onToggle={(e) => setCapacityOpen(e.currentTarget.open)}
       >
         <summary className="cursor-pointer font-medium text-ink">
-          Your capacity per session
+          Jouw maximum per dagdeel
         </summary>
         <form onSubmit={handleSaveMax} className="mt-4 flex flex-wrap items-end gap-3">
           <div>
-            <label className="mb-1 block text-sm text-ink/70">Max in the morning</label>
+            <label className="mb-1 block text-sm text-ink/70">Maximum in de ochtend</label>
             <input
               type="number"
               min="0"
               className="input w-36"
-              placeholder="Unlimited"
+              placeholder="Onbeperkt"
               value={morningInput}
               onChange={(e) => setMorningInput(e.target.value)}
               disabled={!editingEnabled}
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm text-ink/70">Max in the afternoon</label>
+            <label className="mb-1 block text-sm text-ink/70">Maximum in de middag</label>
             <input
               type="number"
               min="0"
               className="input w-36"
-              placeholder="Unlimited"
+              placeholder="Onbeperkt"
               value={afternoonInput}
               onChange={(e) => setAfternoonInput(e.target.value)}
               disabled={!editingEnabled}
             />
           </div>
           <button className="btn btn-primary" disabled={savingMax || !editingEnabled}>
-            {savingMax ? "Saving…" : "Save"}
+            {savingMax ? "Opslaan…" : "Opslaan"}
           </button>
           {maxMessage && <span className="text-sm text-forest">{maxMessage}</span>}
         </form>
-        <p className="mt-2 text-sm text-ink/50">Leave a field empty for no limit.</p>
+        <p className="mt-2 text-sm text-ink/50">Laat een veld leeg voor geen limiet.</p>
       </details>
 
       <div>
-        <h3 className="mb-3 font-medium text-ink">Your registered students</h3>
+        <h3 className="mb-3 font-medium text-ink">Jouw ingeschreven leerlingen</h3>
         {loading ? (
-          <p className="text-ink/50">Loading…</p>
+          <p className="text-ink/50">Laden…</p>
         ) : registered.length === 0 ? (
-          <p className="text-ink/50">None yet.</p>
+          <p className="text-ink/50">Nog niemand.</p>
         ) : (
           <table className="table-base">
             <thead>
               <tr>
-                <th>Student #</th>
-                <th>Name</th>
-                <th>Session</th>
+                <th>Leerlingnr.</th>
+                <th>Naam</th>
+                <th>Dagdeel</th>
                 <th></th>
               </tr>
             </thead>
@@ -389,7 +392,7 @@ export default function CompanyPage() {
                 <tr key={r.id}>
                   <td>{r.students?.student_number}</td>
                   <td>{r.students ? fullName(r.students) : ""}</td>
-                  <td className="capitalize">{r.session}</td>
+                  <td className="capitalize">{sessionNl(r.session)}</td>
                   <td className="whitespace-nowrap">
                     {editingEnabled && (
                       <button
@@ -410,14 +413,14 @@ export default function CompanyPage() {
       {pending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="card w-full max-w-sm space-y-4">
-            <h3 className="font-display text-xl font-semibold text-forest">
-              Replace registration?
+            <h3 className="font-display text-xl font-bold text-forest">
+              Inschrijving vervangen?
             </h3>
             <p className="text-ink/70">
-              {fullName(pending.student)} is already registered for the{" "}
-              {pending.session} session with{" "}
-              {pending.otherCompany || "another company"}. Do you want to
-              replace that registration with yours?
+              {fullName(pending.student)} is al ingeschreven voor de{" "}
+              {sessionNl(pending.session)} bij{" "}
+              {pending.otherCompany || "een ander bedrijf"}. Wil je die
+              inschrijving vervangen door die van jou?
             </p>
             <div className="flex gap-2">
               <button
@@ -425,14 +428,14 @@ export default function CompanyPage() {
                 onClick={handleOverride}
                 disabled={busy}
               >
-                {busy ? "Saving…" : "Yes, replace it"}
+                {busy ? "Bezig…" : "Ja, vervangen"}
               </button>
               <button
                 className="btn btn-secondary"
                 onClick={() => setPending(null)}
                 disabled={busy}
               >
-                No, cancel
+                Nee, annuleren
               </button>
             </div>
           </div>
@@ -442,7 +445,7 @@ export default function CompanyPage() {
       {fullInfo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="card w-full max-w-sm space-y-4">
-            <h3 className="font-display text-xl font-semibold text-forest">
+            <h3 className="font-display text-xl font-bold text-forest">
               Maximum bereikt
             </h3>
             <p className="text-ink/70">
@@ -452,7 +455,7 @@ export default function CompanyPage() {
                 : "je maximum"}{" "}
               voor de {sessionNl(fullInfo.session)} bereikt. Je kunt deze leerling
               pas inschrijven als je je maximum hebt aangepast. Pas het aan onder
-              &quot;Your capacity per session&quot; en probeer het dan opnieuw.
+              &quot;Jouw maximum per dagdeel&quot; en probeer het dan opnieuw.
             </p>
             {fullInfo.overriding && (
               <p className="text-sm text-ink/60">
@@ -480,7 +483,7 @@ export default function CompanyPage() {
       {toDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="card w-full max-w-sm space-y-4">
-            <h3 className="font-display text-xl font-semibold text-forest">
+            <h3 className="font-display text-xl font-bold text-forest">
               Inschrijving verwijderen?
             </h3>
             <p className="text-ink/70">
