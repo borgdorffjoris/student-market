@@ -12,7 +12,7 @@ export async function POST(request) {
   const token = authHeader.replace("Bearer ", "");
 
   if (!token) {
-    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+    return NextResponse.json({ error: "Je bent niet ingelogd." }, { status: 401 });
   }
 
   const {
@@ -21,7 +21,7 @@ export async function POST(request) {
   } = await anonClient.auth.getUser(token);
 
   if (userError || !user) {
-    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+    return NextResponse.json({ error: "Je bent niet ingelogd." }, { status: 401 });
   }
 
   const { data: profile } = await supabaseAdmin
@@ -31,23 +31,30 @@ export async function POST(request) {
     .single();
 
   if (profile?.role !== "admin") {
-    return NextResponse.json({ error: "Admins only." }, { status: 403 });
+    return NextResponse.json({ error: "Alleen voor beheerders." }, { status: 403 });
   }
 
   const { companyId, email } = await request.json();
   if (!companyId || !email) {
-    return NextResponse.json({ error: "companyId and email are required." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Een bedrijf en een e-mailadres zijn verplicht." },
+      { status: 400 }
+    );
   }
 
-  // Changing the login email requires the admin API — it touches auth.users,
-  // which normal clients (even the company themselves) can't modify directly.
+  // Een ander inlog-e-mailadres vraagt om de beheer-API: het raakt auth.users,
+  // en dat mogen gewone gebruikers (ook het bedrijf zelf) niet aanpassen.
   const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(companyId, {
     email,
     email_confirm: true,
   });
 
   if (authError) {
-    return NextResponse.json({ error: authError.message }, { status: 400 });
+    const text = String(authError.message || "");
+    const message = /already.*registered|already exists/i.test(text)
+      ? "Dit e-mailadres heeft al een account."
+      : text;
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 
   const { error: profileError } = await supabaseAdmin
@@ -59,15 +66,18 @@ export async function POST(request) {
     return NextResponse.json({ error: profileError.message }, { status: 400 });
   }
 
-  // Send the new address a password-reset email so they can log in there.
+  // Stuur het nieuwe adres een link om een wachtwoord te kiezen.
   const { error: resetError } = await anonClient.auth.resetPasswordForEmail(email, {
     redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/set-password`,
   });
 
   if (resetError) {
-    // Email/profile change already succeeded — just flag that the reset mail failed.
+    // Het adres en het profiel zijn al aangepast; alleen de mail is mislukt.
     return NextResponse.json(
-      { ok: true, warning: `Email updated, but sending the reset link failed: ${resetError.message}` },
+      {
+        ok: true,
+        warning: `Het e-mailadres is gewijzigd, maar de link om een wachtwoord te kiezen kon niet worden verstuurd: ${resetError.message}`,
+      },
       { status: 200 }
     );
   }
