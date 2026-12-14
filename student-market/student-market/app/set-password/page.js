@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "@/app/components/Logo";
+
+const LINK_PROBLEM =
+  "Deze link is ongeldig, verlopen of al gebruikt. Vraag een nieuwe uitnodiging aan.";
 
 export default function SetPasswordPage() {
   const router = useRouter();
@@ -29,10 +33,7 @@ export default function SetPasswordPage() {
     // Oude links: foutmelding uit de link zelf
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     if (params.get("error")) {
-      setLinkError(
-        params.get("error_description") ||
-          "This link is invalid or has expired."
-      );
+      setLinkError(LINK_PROBLEM);
     }
 
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
@@ -46,11 +47,7 @@ export default function SetPasswordPage() {
     });
 
     const timer = setTimeout(() => {
-      setLinkError(
-        (prev) =>
-          prev ||
-          "This link is invalid, expired or already used. Ask for a new invitation."
-      );
+      setLinkError((prev) => prev || LINK_PROBLEM);
     }, 8000);
 
     return () => {
@@ -68,7 +65,7 @@ export default function SetPasswordPage() {
     });
     setVerifying(false);
     if (verifyError) {
-      setLinkError(verifyError.message);
+      setLinkError(LINK_PROBLEM);
       return;
     }
     setReady(true);
@@ -79,11 +76,11 @@ export default function SetPasswordPage() {
     setError("");
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError("Het wachtwoord moet minstens 8 tekens hebben.");
       return;
     }
     if (password !== confirm) {
-      setError("Passwords don't match.");
+      setError("De wachtwoorden komen niet overeen.");
       return;
     }
 
@@ -92,7 +89,7 @@ export default function SetPasswordPage() {
     setLoading(false);
 
     if (updateError) {
-      setError(updateError.message);
+      setError(`Het wachtwoord kon niet worden opgeslagen: ${updateError.message}`);
       return;
     }
 
@@ -102,17 +99,20 @@ export default function SetPasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-paper px-4">
       <div className="w-full max-w-sm">
-        <h1 className="mb-1 font-display text-3xl font-semibold text-forest">
-          Set your password
+        <div className="mb-8 flex justify-center rounded-md border border-line bg-white px-6 py-5 shadow-sm">
+          <Logo size="lg" />
+        </div>
+        <h1 className="mb-1 font-display text-2xl font-bold text-forest">
+          Kies je wachtwoord
         </h1>
         <p className="mb-8 text-ink/60">
-          Choose a password to finish setting up your company account.
+          Kies een wachtwoord om het instellen van je account af te ronden.
         </p>
 
         {ready ? (
           <form onSubmit={handleSubmit} className="card space-y-4">
             <div>
-              <label className="mb-1 block text-sm text-ink/70">New password</label>
+              <label className="mb-1 block text-sm text-ink/70">Nieuw wachtwoord</label>
               <input
                 className="input"
                 type="password"
@@ -122,7 +122,7 @@ export default function SetPasswordPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm text-ink/70">Confirm password</label>
+              <label className="mb-1 block text-sm text-ink/70">Herhaal wachtwoord</label>
               <input
                 className="input"
                 type="password"
@@ -135,13 +135,13 @@ export default function SetPasswordPage() {
             {error && <p className="text-sm text-danger">{error}</p>}
 
             <button className="btn btn-primary w-full" disabled={loading}>
-              {loading ? "Saving…" : "Save password & continue"}
+              {loading ? "Bezig met opslaan…" : "Wachtwoord opslaan en doorgaan"}
             </button>
           </form>
         ) : tokenHash ? (
           <div className="card space-y-4">
             <p className="text-ink/70">
-              Click the button below to continue and choose your password.
+              Klik op de knop hieronder om door te gaan en je wachtwoord te kiezen.
             </p>
             {linkError && <p className="text-sm text-danger">{linkError}</p>}
             <button
@@ -150,13 +150,13 @@ export default function SetPasswordPage() {
               className="btn btn-primary w-full"
               disabled={verifying}
             >
-              {verifying ? "One moment…" : "Continue"}
+              {verifying ? "Een moment…" : "Doorgaan"}
             </button>
           </div>
         ) : linkError ? (
           <p className="text-sm text-danger">{linkError}</p>
         ) : (
-          <p className="text-ink/50">Opening your invite link…</p>
+          <p className="text-ink/50">Je link wordt geopend…</p>
         )}
       </div>
     </main>
