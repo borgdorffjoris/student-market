@@ -12,8 +12,12 @@ function fullName(s) {
   return [s.first_name, s.infix, s.last_name].filter(Boolean).join(" ");
 }
 
-function limitText(sessionName, max) {
-  return `You have reached your maximum of ${max} students for the ${sessionName} session. Raise the limit under "Your capacity per session" if you want to register more.`;
+function sessionNl(s) {
+  return s === "morning" ? "ochtend" : "middag";
+}
+
+function isSessionFull(err) {
+  return String(err?.message || "").includes("SESSION_FULL");
 }
 
 export default function CompanyPage() {
@@ -25,6 +29,8 @@ export default function CompanyPage() {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(getDefaultSession());
   const [pending, setPending] = useState(null); // { student, session, otherCompany }
+  const [fullInfo, setFullInfo] = useState(null); // { session, max, overriding }
+  const [capacityOpen, setCapacityOpen] = useState(false);
 
   const [maxMorning, setMaxMorning] = useState(null);
   const [maxAfternoon, setMaxAfternoon] = useState(null);
@@ -121,8 +127,8 @@ export default function CompanyPage() {
     });
 
     if (insertError) {
-      if (insertError.message?.includes("SESSION_FULL")) {
-        setStatus({ type: "error", text: limitText(session, maxFor(session)) });
+      if (isSessionFull(insertError)) {
+        setFullInfo({ session, max: maxFor(session), overriding: false });
       } else if (insertError.code === "23505") {
         // Al ingeschreven voor dit dagdeel: is dat bij ons zelf of bij een ander bedrijf?
         const { data: own } = await supabase
@@ -174,10 +180,11 @@ export default function CompanyPage() {
     setPending(null);
 
     if (error) {
-      if (error.message?.includes("SESSION_FULL")) {
-        setStatus({
-          type: "error",
-          text: `${limitText(pendingSession, maxFor(pendingSession))} The existing registration was not changed.`,
+      if (isSessionFull(error)) {
+        setFullInfo({
+          session: pendingSession,
+          max: maxFor(pendingSession),
+          overriding: true,
         });
       } else {
         setStatus({ type: "error", text: error.message });
@@ -236,7 +243,11 @@ export default function CompanyPage() {
         </p>
       )}
 
-      <details className="card">
+      <details
+        className="card"
+        open={capacityOpen}
+        onToggle={(e) => setCapacityOpen(e.currentTarget.open)}
+      >
         <summary className="cursor-pointer font-medium text-ink">
           Your capacity per session
         </summary>
@@ -325,6 +336,44 @@ export default function CompanyPage() {
                 disabled={busy}
               >
                 No, cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fullInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="card w-full max-w-sm space-y-4">
+            <h3 className="font-display text-xl font-semibold text-forest">
+              Maximum bereikt
+            </h3>
+            <p className="text-ink/70">
+              Je hebt{" "}
+              {fullInfo.max != null
+                ? `het maximum van ${fullInfo.max} leerlingen`
+                : "je maximum"}{" "}
+              voor de {sessionNl(fullInfo.session)} bereikt. Je kunt deze leerling
+              pas inschrijven als je je maximum hebt aangepast. Pas het aan onder
+              &quot;Your capacity per session&quot; en probeer het dan opnieuw.
+            </p>
+            {fullInfo.overriding && (
+              <p className="text-sm text-ink/60">
+                De bestaande inschrijving bij het andere bedrijf is niet gewijzigd.
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setFullInfo(null);
+                  setCapacityOpen(true);
+                }}
+              >
+                Maximum aanpassen
+              </button>
+              <button className="btn btn-secondary" onClick={() => setFullInfo(null)}>
+                Sluiten
               </button>
             </div>
           </div>
