@@ -102,3 +102,26 @@ export default function SetPasswordPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm text-ink/70">Confirm password</label>
+              <input
+                className="input"
+                type="password"
+                required
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+            </div>
+
+            {error && <p className="text-sm text-danger">{error}</p>}
+
+            <button className="btn btn-primary w-full" disabled={loading}>
+              {loading ? "Saving…" : "Save password & continue"}
+            </button>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}
