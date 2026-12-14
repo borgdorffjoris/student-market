@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import Logo from "@/app/components/Logo";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -28,27 +29,31 @@ export default function ForgotPasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-paper px-4">
       <div className="w-full max-w-sm">
-        <h1 className="mb-1 font-display text-3xl font-semibold text-forest">
-          Forgot your password?
+        <div className="mb-8 flex justify-center rounded-md border border-line bg-white px-6 py-5 shadow-sm">
+          <Logo size="lg" />
+        </div>
+        <h1 className="mb-1 font-display text-2xl font-bold text-forest">
+          Wachtwoord vergeten?
         </h1>
         <p className="mb-8 text-ink/60">
-          Enter your email address and we will send you a link to choose a new password.
+          Vul je e-mailadres in, dan sturen we je een link om een nieuw
+          wachtwoord te kiezen.
         </p>
 
         {sent ? (
           <div className="card space-y-2">
             <p className="text-ink/70">
-              If this email address has an account, you will receive a link shortly.
-              Check your spam folder too.
+              Als dit e-mailadres een account heeft, ontvang je binnen enkele
+              minuten een link. Kijk ook in je spam.
             </p>
             <a href="/login" className="text-sm text-forest underline">
-              Back to log in
+              Terug naar inloggen
             </a>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="card space-y-4">
             <div>
-              <label className="mb-1 block text-sm text-ink/70">Email</label>
+              <label className="mb-1 block text-sm text-ink/70">E-mailadres</label>
               <input
                 className="input"
                 type="email"
@@ -61,10 +66,10 @@ export default function ForgotPasswordPage() {
             {error && <p className="text-sm text-danger">{error}</p>}
 
             <button className="btn btn-primary w-full" disabled={loading}>
-              {loading ? "Sending…" : "Send reset link"}
+              {loading ? "Bezig met versturen…" : "Stuur de link"}
             </button>
             <a href="/login" className="block text-center text-sm text-forest underline">
-              Back to log in
+              Terug naar inloggen
             </a>
           </form>
         )}
