@@ -14,9 +14,11 @@ export default function SettingsPage() {
   const [wipeError, setWipeError] = useState("");
   const [wipeDone, setWipeDone] = useState(false);
 
+  const [meId, setMeId] = useState("");
   const [admins, setAdmins] = useState([]);
   const [adminEmail, setAdminEmail] = useState("");
   const [inviting, setInviting] = useState(false);
+  const [removingId, setRemovingId] = useState("");
   const [adminError, setAdminError] = useState("");
   const [adminOk, setAdminOk] = useState("");
 
@@ -42,7 +44,15 @@ export default function SettingsPage() {
   useEffect(() => {
     load();
     loadAdmins();
+    supabase.auth.getUser().then(({ data }) => {
+      if (data && data.user) setMeId(data.user.id);
+    });
   }, []);
+
+  async function getToken() {
+    const { data } = await supabase.auth.getSession();
+    return data && data.session ? data.session.access_token : "";
+  }
 
   async function toggle() {
     const next = !enabled;
@@ -78,8 +88,7 @@ export default function SettingsPage() {
     const email = adminEmail.trim();
     if (!email) return;
     setInviting(true);
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData && sessionData.session ? sessionData.session.access_token : "";
+    const token = await getToken();
     try {
       const res = await fetch("/api/invite-admin", {
         method: "POST",
@@ -101,6 +110,39 @@ export default function SettingsPage() {
       setAdminError("Uitnodigen is niet gelukt: " + err.message);
     }
     setInviting(false);
+  }
+
+  async function removeAdmin(admin) {
+    if (
+      !confirm(
+        "Beheerder " + admin.email + " verwijderen? Dit account kan dan niet meer inloggen."
+      )
+    )
+      return;
+    setAdminError("");
+    setAdminOk("");
+    setRemovingId(admin.id);
+    const token = await getToken();
+    try {
+      const res = await fetch("/api/delete-admin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ id: admin.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAdminError(json.error || "Verwijderen is niet gelukt.");
+      } else {
+        setAdminOk("Beheerder " + admin.email + " is verwijderd.");
+        loadAdmins();
+      }
+    } catch (err) {
+      setAdminError("Verwijderen is niet gelukt: " + err.message);
+    }
+    setRemovingId("");
   }
 
   async function wipeAll() {
@@ -174,9 +216,26 @@ export default function SettingsPage() {
         </div>
 
         {admins.length > 0 && (
-          <ul className="list-disc pl-5 text-ink">
+          <ul className="divide-y divide-line">
             {admins.map((a) => (
-              <li key={a.id}>{a.email}</li>
+              <li
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
+                <span className="text-ink">
+                  {a.email}
+                  {a.id === meId && <span className="text-ink/50"> (jij)</span>}
+                </span>
+                {a.id !== meId && (
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => removeAdmin(a)}
+                    disabled={removingId === a.id}
+                  >
+                    {removingId === a.id ? "Bezig…" : "Verwijderen"}
+                  </button>
+                )}
+              </li>
             ))}
           </ul>
         )}
