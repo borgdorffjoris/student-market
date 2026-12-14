@@ -1,11 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+
+function nameOf(c) {
+  return c.company_name || c.email || "";
+}
 
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState([]);
+  const [counts, setCounts] = useState({});
   const [loading, setLoading] = useState(true);
+
+  const [sortKey, setSortKey] = useState("name");
+  const [sortDir, setSortDir] = useState("asc");
+  const [onlyBoth, setOnlyBoth] = useState(false);
 
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -36,12 +45,83 @@ export default function CompaniesPage() {
       .eq("role", "company")
       .order("created_at", { ascending: false });
     setCompanies(data || []);
+
+    const { data: regs } = await supabase
+      .from("registrations")
+      .select("company_id, session");
+    const c = {};
+    (regs || []).forEach((r) => {
+      if (!c[r.company_id]) c[r.company_id] = { morning: 0, afternoon: 0 };
+      c[r.company_id][r.session] += 1;
+    });
+    setCounts(c);
+
     setLoading(false);
   }
 
   useEffect(() => {
     load();
   }, []);
+
+  const shown = useMemo(() => {
+    let list = companies.map((c) => {
+      const morning = counts[c.id]?.morning || 0;
+      const afternoon = counts[c.id]?.afternoon || 0;
+      return { ...c, morning, afternoon, total: morning + afternoon };
+    });
+
+    if (onlyBoth) {
+      list = list.filter((c) => c.morning > 0 && c.afternoon > 0);
+    }
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    list.sort((a, b) => {
+      if (sortKey === "name") {
+        return dir * nameOf(a).localeCompare(nameOf(b));
+      }
+      const diff = a[sortKey] - b[sortKey];
+      if (diff !== 0) return dir * diff;
+      return nameOf(a).localeCompare(nameOf(b));
+    });
+    return list;
+  }, [companies, counts, sortKey, sortDir, onlyBoth]);
+
+  function toggleSort(key) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function arrow(key) {
+    if (sortKey !== key) return "";
+    return sortDir === "asc" ? " ▲" : " ▼";
+  }
+
+  function SortButton({ k, children }) {
+    return (
+      <button
+        type="button"
+        className="font-medium hover:text-ink"
+        onClick={() => toggleSort(k)}
+      >
+        {children}
+        {arrow(k)}
+      </button>
+    );
+  }
+
+  function countCell(count, max) {
+    const over = max != null && count > max;
+    return (
+      <span className={over ? "font-medium text-danger" : ""}>
+        {count}
+        {max != null && <span className={over ? "" : "text-ink/50"}> / {max}</span>}
+      </span>
+    );
+  }
 
   async function handleInvite(e) {
     e.preventDefault();
@@ -186,112 +266,145 @@ export default function CompaniesPage() {
       {loading ? (
         <p className="text-ink/50">Laden…</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="table-base">
-            <thead>
-              <tr>
-                <th>Bedrijf</th>
-                <th>E-mailadres</th>
-                <th>Max. ochtend</th>
-                <th>Max. middag</th>
-                <th>Uitgenodigd</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((c) => (
-                <tr key={c.id}>
-                  {editingId === c.id ? (
-                    <>
-                      <td>
-                        <input
-                          className="input"
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="input"
-                          type="email"
-                          value={editEmail}
-                          onChange={(e) => setEditEmail(e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="input"
-                          type="number"
-                          min="0"
-                          placeholder="Onbeperkt"
-                          value={editMorning}
-                          onChange={(e) => setEditMorning(e.target.value)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="input"
-                          type="number"
-                          min="0"
-                          placeholder="Onbeperkt"
-                          value={editAfternoon}
-                          onChange={(e) => setEditAfternoon(e.target.value)}
-                        />
-                      </td>
-                      <td>{new Date(c.created_at).toLocaleDateString("nl-NL")}</td>
-                      <td className="space-x-2 whitespace-nowrap">
-                        <button
-                          className="btn btn-primary text-xs"
-                          onClick={() => saveEdit(c.id, c.email)}
-                          disabled={savingEdit}
-                        >
-                          {savingEdit ? "Opslaan…" : "Opslaan"}
-                        </button>
-                        <button
-                          className="btn btn-secondary text-xs"
-                          onClick={() => setEditingId(null)}
-                        >
-                          Annuleren
-                        </button>
-                        {editError && (
-                          <p className="mt-1 text-xs text-danger">{editError}</p>
-                        )}
-                      </td>
-                    </>
-                  ) : (
-                    <>
-                      <td>{c.company_name || <span className="text-ink/40">—</span>}</td>
-                      <td>{c.email}</td>
-                      <td>{c.max_morning ?? <span className="text-ink/40">Onbeperkt</span>}</td>
-                      <td>{c.max_afternoon ?? <span className="text-ink/40">Onbeperkt</span>}</td>
-                      <td>{new Date(c.created_at).toLocaleDateString("nl-NL")}</td>
-                      <td className="space-x-2 whitespace-nowrap">
-                        <button
-                          className="text-sm text-forest underline"
-                          onClick={() => startEdit(c)}
-                        >
-                          Wijzigen
-                        </button>
-                        <button
-                          className="text-sm text-danger underline"
-                          onClick={() => handleDelete(c)}
-                        >
-                          Verwijderen
-                        </button>
-                      </td>
-                    </>
-                  )}
-                </tr>
-              ))}
-              {companies.length === 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-2 text-ink/70">
+              <input
+                type="checkbox"
+                checked={onlyBoth}
+                onChange={(e) => setOnlyBoth(e.target.checked)}
+              />
+              Alleen bedrijven met leerlingen op beide dagdelen
+            </label>
+            <span className="text-ink/50">
+              Klik op een kolomkop om te sorteren. Bij Ochtend en Middag staat het
+              aantal inschrijvingen, met het maximum erachter. Rood betekent: boven
+              het maximum.
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="table-base">
+              <thead>
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-ink/40">
-                    Nog geen bedrijven uitgenodigd.
-                  </td>
+                  <th>
+                    <SortButton k="name">Bedrijf</SortButton>
+                  </th>
+                  <th>E-mailadres</th>
+                  <th>
+                    <SortButton k="morning">Ochtend</SortButton>
+                  </th>
+                  <th>
+                    <SortButton k="afternoon">Middag</SortButton>
+                  </th>
+                  <th>
+                    <SortButton k="total">Totaal</SortButton>
+                  </th>
+                  <th>Uitgenodigd</th>
+                  <th></th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.map((c) => (
+                  <tr key={c.id}>
+                    {editingId === c.id ? (
+                      <>
+                        <td>
+                          <input
+                            className="input"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            type="email"
+                            value={editEmail}
+                            onChange={(e) => setEditEmail(e.target.value)}
+                          />
+                        </td>
+                        <td>
+                          <span className="text-xs text-ink/50">Max.</span>
+                          <input
+                            className="input"
+                            type="number"
+                            min="0"
+                            placeholder="Onbeperkt"
+                            value={editMorning}
+                            onChange={(e) => setEditMorning(e.target.value)}
+                          />
+                        </td>
+                        <td>
+                          <span className="text-xs text-ink/50">Max.</span>
+                          <input
+                            className="input"
+                            type="number"
+                            min="0"
+                            placeholder="Onbeperkt"
+                            value={editAfternoon}
+                            onChange={(e) => setEditAfternoon(e.target.value)}
+                          />
+                        </td>
+                        <td>{c.total}</td>
+                        <td>{new Date(c.created_at).toLocaleDateString("nl-NL")}</td>
+                        <td className="space-x-2 whitespace-nowrap">
+                          <button
+                            className="btn btn-primary text-xs"
+                            onClick={() => saveEdit(c.id, c.email)}
+                            disabled={savingEdit}
+                          >
+                            {savingEdit ? "Opslaan…" : "Opslaan"}
+                          </button>
+                          <button
+                            className="btn btn-secondary text-xs"
+                            onClick={() => setEditingId(null)}
+                          >
+                            Annuleren
+                          </button>
+                          {editError && (
+                            <p className="mt-1 text-xs text-danger">{editError}</p>
+                          )}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td>{c.company_name || <span className="text-ink/40">—</span>}</td>
+                        <td>{c.email}</td>
+                        <td>{countCell(c.morning, c.max_morning)}</td>
+                        <td>{countCell(c.afternoon, c.max_afternoon)}</td>
+                        <td>{c.total}</td>
+                        <td>{new Date(c.created_at).toLocaleDateString("nl-NL")}</td>
+                        <td className="space-x-2 whitespace-nowrap">
+                          <button
+                            className="text-sm text-forest underline"
+                            onClick={() => startEdit(c)}
+                          >
+                            Wijzigen
+                          </button>
+                          <button
+                            className="text-sm text-danger underline"
+                            onClick={() => handleDelete(c)}
+                          >
+                            Verwijderen
+                          </button>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+                {shown.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-ink/40">
+                      {companies.length === 0
+                        ? "Nog geen bedrijven uitgenodigd."
+                        : "Geen bedrijven gevonden."}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
