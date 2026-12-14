@@ -25,8 +25,8 @@ export default function SettingsPage() {
   async function toggle() {
     const next = !enabled;
     const question = next
-      ? "Allow companies to register students again?"
-      : "Close registration? Companies will no longer be able to register students or change their capacity. They can still see their own list.";
+      ? "Bedrijven weer laten inschrijven?"
+      : "Het inschrijven sluiten? Bedrijven kunnen dan geen leerlingen meer inschrijven of verwijderen en hun maximum niet meer aanpassen. Ze kunnen hun eigen lijst nog wel zien.";
     if (!confirm(question)) return;
 
     setSaving(true);
@@ -43,7 +43,7 @@ export default function SettingsPage() {
       return;
     }
     if (!data || data.length === 0) {
-      setError("Could not save the setting.");
+      setError("De instelling kon niet worden opgeslagen.");
       return;
     }
     setEnabled(next);
@@ -52,23 +52,24 @@ export default function SettingsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-forest">Settings</h2>
-        <p className="text-ink/60">Settings that apply to all companies.</p>
+        <h2 className="font-display text-2xl font-bold text-forest">Instellingen</h2>
+        <p className="text-ink/60">Instellingen die voor alle bedrijven gelden.</p>
       </div>
 
       <div className="card space-y-4">
         <div>
-          <h3 className="font-medium text-ink">Registration by companies</h3>
+          <h3 className="font-medium text-ink">Inschrijven door bedrijven</h3>
           {enabled === null ? (
-            <p className="text-ink/50">Loading…</p>
+            <p className="text-ink/50">Laden…</p>
           ) : enabled ? (
             <p className="text-forest">
-              Open: companies can register students and change their capacity.
+              Open: bedrijven kunnen leerlingen inschrijven en verwijderen en hun
+              maximum aanpassen.
             </p>
           ) : (
             <p className="text-danger">
-              Closed: companies can only see their own list. You can still make
-              changes as admin.
+              Gesloten: bedrijven zien alleen nog hun eigen lijst. Als beheerder
+              kun je nog wel wijzigingen doen.
             </p>
           )}
         </div>
@@ -81,7 +82,11 @@ export default function SettingsPage() {
             onClick={toggle}
             disabled={saving}
           >
-            {saving ? "Saving…" : enabled ? "Close registration" : "Open registration"}
+            {saving
+              ? "Bezig met opslaan…"
+              : enabled
+              ? "Inschrijven sluiten"
+              : "Inschrijven openen"}
           </button>
         )}
       </div>
